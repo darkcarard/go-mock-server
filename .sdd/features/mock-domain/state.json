@@ -4,7 +4,7 @@
   "description": "Core mock definition model: namespaces, TTL, signature, match precedence and validation rules.",
   "created_at": "2026-11-23T15:48:12.335070028Z",
   "created_by": "agent claude-code",
-  "phase": "functional-approved",
+  "phase": "technical-approved",
   "approvals": {
     "functional": {
       "hash": "sha256:739405166a3a34d4a528b699b5ed8ce513457f192abe5132142f7384df25dd58",
@@ -78,8 +78,26 @@
         "NFR-002",
         "NFR-003"
       ]
+    },
+    "technical": {
+      "hash": "sha256:89a674ea74e8b77b7afad8424639692c96979827ea3e0fb4d9d70f9c3242a331",
+      "source_hashes": {
+        "functional": "sha256:739405166a3a34d4a528b699b5ed8ce513457f192abe5132142f7384df25dd58"
+      },
+      "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
+      "at": "2026-11-23T17:26:45.123785643Z",
+      "ids": [
+        "ADR-001",
+        "ADR-002",
+        "ADR-003",
+        "ADR-004",
+        "ADR-005",
+        "ADR-006",
+        "ADR-007",
+        "ADR-008"
+      ]
     }
   },
   "current": {},
-  "updated_at": "2026-11-23T16:07:15.561253921Z"
+  "updated_at": "2026-11-23T17:26:45.126326456Z"
 }
