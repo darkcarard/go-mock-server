@@ -4,7 +4,7 @@
   "description": "Core mock definition model: namespaces, TTL, signature, match precedence and validation rules.",
   "created_at": "2026-11-23T15:48:12.335070028Z",
   "created_by": "agent claude-code",
-  "phase": "plan-approved",
+  "phase": "validated",
   "approvals": {
     "functional": {
       "hash": "sha256:739405166a3a34d4a528b699b5ed8ce513457f192abe5132142f7384df25dd58",
@@ -107,6 +107,147 @@
       ]
     }
   },
+  "groups": [
+    {
+      "id": "G1",
+      "status": "approved",
+      "base_sha": "eeec06865921ad14ed1bebaa78b69118b7c91fb4",
+      "commit_sha": "6844ee87ebf44e5f1a7d1d5a0956655e397c6668",
+      "tasks": [
+        {
+          "id": "T1.1",
+          "status": "done",
+          "checkpoint_sha": "814ea60eb09b18d086339eaee0e4f9c85e645178",
+          "summary": "Add go.mod, domain sentinels, ValidationError/FieldError/ConflictError and Limits (id.go declares the ID type early, completed in T1.2)",
+          "undeclared": [
+            "internal/domain/mock/id.go"
+          ]
+        },
+        {
+          "id": "T1.2",
+          "status": "done",
+          "checkpoint_sha": "893531c6e79fe6e4682715da7340e52446041d57",
+          "summary": "Add NewID (UUIDv4 from an injected reader) and ParseID, with fixed-reader, failing-reader and format tests"
+        },
+        {
+          "id": "T1.3",
+          "status": "done",
+          "checkpoint_sha": "640f5fc0f7b73dca0f8b834f6b0fa05053f37825",
+          "summary": "Add Namespace (nil → default, DNS-label rules) and Method (case-insensitive, upper-cased) with field errors and table tests"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 42ms]\nlint:       passed  [go vet ./..., 43ms]\ntest:       passed  [go test -race ./..., 1.192s]\n"
+    },
+    {
+      "id": "G2",
+      "status": "approved",
+      "base_sha": "6844ee87ebf44e5f1a7d1d5a0956655e397c6668",
+      "commit_sha": "7014b419930b7cabdffb26b3104eeb4fdefcd92c",
+      "tasks": [
+        {
+          "id": "T2.1",
+          "status": "done",
+          "checkpoint_sha": "94ca63ee331c402fe79180059d89ef85cee456d4",
+          "summary": "Add PathTemplate (ParsePath, normalization, Shape, Match with lazy Params) and NormalizeRequestPath, with table tests for AC-009..012 and empty segments"
+        },
+        {
+          "id": "T2.2",
+          "status": "done",
+          "checkpoint_sha": "bc622ae24e4ceef8c824b84a0c6707879ef6023f",
+          "summary": "Add Criteria (ParseCriteria with duplicate/empty/max checks, canonical lower-cased sorted headers, Satisfied on first values, symmetric Excludes) with table tests"
+        }
+      ],
+      "verification": "build:      passed  [go build ./..., 29ms]\nlint:       passed  [go vet ./..., 39ms]\ntest:       passed  [go test -race ./..., 1.173s]\n"
+    },
+    {
+      "id": "G3",
+      "status": "approved",
+      "base_sha": "7014b419930b7cabdffb26b3104eeb4fdefcd92c",
+      "commit_sha": "a70719d9af2ad1fd04e8cdb23e50fed6aa733f4e",
+      "tasks": [
+        {
+          "id": "T3.1",
+          "status": "done",
+          "checkpoint_sha": "cdf5103523865cf763ea82344f8d0b643525bd70",
+          "summary": "Add Response/ParseResponse (status 200–599, JSON validity, text needs Content-Type, default application/json, no body on 204/304, size and header limits, copied input) with table tests"
+        },
+        {
+          "id": "T3.2",
+          "status": "done",
+          "checkpoint_sha": "4a8f446ab3daf5ff3fa2f1d58c824c61e806f34d",
+          "summary": "Add Delay/ParseDelay (none, fixed or range; bounds 0..MaxDelayMs; rejects mixed, half range and min>max, naming each field) with table tests"
+        }
+      ],
+      "verification": "build:      passed  [go build ./..., 30ms]\nlint:       passed  [go vet ./..., 43ms]\ntest:       passed  [go test -race ./..., 1.182s]\n"
+    },
+    {
+      "id": "G4",
+      "status": "approved",
+      "base_sha": "a70719d9af2ad1fd04e8cdb23e50fed6aa733f4e",
+      "commit_sha": "c2afb60d26224fa17b5e3a849962ad0984666b87",
+      "tasks": [
+        {
+          "id": "T4.1",
+          "status": "done",
+          "checkpoint_sha": "57a1d8faa1a2e475bb483d6d830e41885fcf4fcc",
+          "summary": "Add Signature/computeSignature (namespace, method, shape, canonical criteria; every component escaped so separators cannot forge collisions) with equality and collision tests"
+        },
+        {
+          "id": "T4.2",
+          "status": "done",
+          "checkpoint_sha": "f66c976770dfeab6b1d92d588979781fd6058151",
+          "summary": "Add Definition and immutable Mock (New, Replace, IsActive, TTL expiry, copy-safe getters), collecting every FieldError in a fixed order; New also rejects a malformed id or empty owner"
+        },
+        {
+          "id": "T4.3",
+          "status": "done",
+          "checkpoint_sha": "31d5dfff92023eac03e033dd709a8197003e62da",
+          "summary": "Add BenchmarkNew_MaxSizes (NFR-001) at every configured maximum; result on Ryzen 7 5800XT: ~45.3 µs/op mean, 69.5 KB/op, 32 allocs/op (target p99 < 100 µs)"
+        }
+      ],
+      "verification": "build:      passed  [go build ./..., 31ms]\nlint:       passed  [go vet ./..., 43ms]\ntest:       passed  [go test -race ./..., 1.208s]\n"
+    },
+    {
+      "id": "G5",
+      "status": "approved",
+      "base_sha": "c2afb60d26224fa17b5e3a849962ad0984666b87",
+      "commit_sha": "8056c31472b055efe13343a5ab2bef9e69033f1c",
+      "tasks": [
+        {
+          "id": "T5.1",
+          "status": "done",
+          "checkpoint_sha": "9620acf828bcc2ba7e7d1cc69edf08bf460d8452",
+          "summary": "Add CheckRegistration (skips own ID and expired mocks; duplicate before ambiguous; reports the smallest conflicting ID for order independence) with AC-018..029/047/048 tests"
+        },
+        {
+          "id": "T5.2",
+          "status": "done",
+          "checkpoint_sha": "3ac22f5a678a2ba41432b2c25577e4361c815ea2",
+          "summary": "Add Request and Select (single linear pass, ADR-007 total order with createdAt/ID tie-breakers, params captured only for the winner) with AC-022..026/043 tests and a 10,000-run shuffled determinism test (NFR-003)"
+        },
+        {
+          "id": "T5.3",
+          "status": "done",
+          "checkpoint_sha": "17ca2a985c59f890d4e68bda7911ef187df3a3e5",
+          "summary": "Add BenchmarkSelect_50Candidates (NFR-002); result on Ryzen 7 5800XT: ~1.48 µs/op mean, 336 B/op, 2 allocs/op (only the winner's Params) vs target p99 < 10 µs"
+        }
+      ],
+      "verification": "build:      passed  [go build ./..., 30ms]\nlint:       passed  [go vet ./..., 45ms]\ntest:       passed  [go test -race ./..., 1.233s]\n"
+    }
+  ],
   "current": {},
-  "updated_at": "2026-11-23T17:31:12.306015316Z"
+  "run_id": "20261123-173141-ced0",
+  "worktree": ".sdd/worktrees/mock-domain",
+  "branch": "sdd/mock-domain",
+  "checkpoint_sha": "8056c31472b055efe13343a5ab2bef9e69033f1c",
+  "validated_sha": "8056c31472b055efe13343a5ab2bef9e69033f1c",
+  "merged": {
+    "into": "main",
+    "sha": "8056c31472b055efe13343a5ab2bef9e69033f1c",
+    "ff": true,
+    "by": "user:1944688+darkcarard@users.noreply.github.com",
+    "at": "2026-11-23T12:53:23.840077931-05:00"
+  },
+  "updated_at": "2026-11-23T17:53:23.864628737Z"
 }
