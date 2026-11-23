@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "sdd hook pre-tool-use",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "mcp__sdd__*"
+    ],
+    "deny": [
+      "Bash(sdd spec approve *)",
+      "Bash(sdd plan approve *)",
+      "Bash(sdd approve *)",
+      "Bash(sdd revise *)",
+      "Bash(sdd resume *)",
+      "Bash(sdd clean *)",
+      "Bash(sdd merge *)"
+    ]
+  }
+}

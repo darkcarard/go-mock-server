@@ -1,0 +1,9 @@
+# SDD framework project configuration. See docs/BRIEF.md.
+# sdd never calls an LLM: the coding agent you run it with does the reasoning.
+framework_version: 1
+
+limits:
+  max_files_per_task: 5       # plan validation: keeps tasks reviewable
+  max_fix_attempts: 3         # group verification failures before the group is marked failed
+  command_timeout: 10m        # build, lint and test commands are killed after this long
+  output_tail: 6000           # characters of a failing command's output returned to the agent

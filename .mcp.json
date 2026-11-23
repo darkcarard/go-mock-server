@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "sdd": {
+      "args": [
+        "mcp"
+      ],
+      "command": "sdd"
+    }
+  }
+}

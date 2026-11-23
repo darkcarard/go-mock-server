@@ -1,0 +1,4 @@
+# sdd: ephemeral state, never committed
+worktrees/
+locks/
+runs/
