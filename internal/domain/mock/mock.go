@@ -1,0 +1,173 @@
+package mock
+
+import (
+	"strconv"
+	"time"
+)
+
+// Mock is a validated, immutable mock. It is created with New and changed
+// only by Replace, which returns a new value, so a published *Mock can be
+// shared between goroutines without locks.
+type Mock struct {
+	id        ID
+	owner     OwnerID
+	locked    bool
+	createdAt time.Time
+	updatedAt time.Time
+
+	namespace Namespace
+	method    Method
+	path      PathTemplate
+	criteria  Criteria
+	response  Response
+	delay     Delay
+
+	ttlSeconds int64     // 0 means no TTL
+	expiresAt  time.Time // zero means never
+	signature  Signature
+}
+
+// New validates def and creates a mock with the given server-assigned id and
+// owner, locked set to false and its creation time set to now. Every
+// validation failure is reported at once in a *ValidationError that matches
+// ErrInvalidMock.
+func New(id ID, owner OwnerID, def Definition, now time.Time, lim Limits) (*Mock, error) {
+	var errs []FieldError
+	if !isUUIDv4(string(id)) {
+		errs = append(errs, FieldError{Field: "id", Reason: "must be a lowercase UUIDv4"})
+	}
+	if owner == "" {
+		errs = append(errs, FieldError{Field: "owner_id", Reason: "is required"})
+	}
+
+	m, defErrs := build(def, now, lim)
+	errs = append(errs, defErrs...)
+	if err := validationError(errs); err != nil {
+		return nil, err
+	}
+	m.id = id
+	m.owner = owner
+	m.createdAt = now
+	return m, nil
+}
+
+// Replace validates def as a full replacement of m's definition and returns
+// the updated mock. The ID, owner, creation time and locked flag are kept;
+// the update time becomes now and the expiry is recomputed from now. m
+// itself is never modified.
+func (m *Mock) Replace(def Definition, now time.Time, lim Limits) (*Mock, error) {
+	next, errs := build(def, now, lim)
+	if err := validationError(errs); err != nil {
+		return nil, err
+	}
+	next.id = m.id
+	next.owner = m.owner
+	next.locked = m.locked
+	next.createdAt = m.createdAt
+	return next, nil
+}
+
+// build validates every field of def, in a fixed order, and returns the mock
+// rules with updatedAt and the expiry computed from now.
+func build(def Definition, now time.Time, lim Limits) (*Mock, []FieldError) {
+	var errs []FieldError
+	addOne := func(ferr *FieldError) {
+		if ferr != nil {
+			errs = append(errs, *ferr)
+		}
+	}
+
+	ns, ferr := ParseNamespace(def.Namespace)
+	addOne(ferr)
+	method, ferr := ParseMethod(def.Method)
+	addOne(ferr)
+	path, ferr := ParsePath(def.Path)
+	addOne(ferr)
+	criteria, cerrs := ParseCriteria(def.Headers, def.Query, lim)
+	errs = append(errs, cerrs...)
+	response, rerrs := ParseResponse(def.StatusCode, def.ResponseHeaders, def.BodyKind, def.Body, lim)
+	errs = append(errs, rerrs...)
+	delay, derrs := ParseDelay(def.DelayMs, def.MinDelayMs, def.MaxDelayMs, lim)
+	errs = append(errs, derrs...)
+
+	var ttl int64
+	if def.TTLSeconds != nil {
+		switch v := *def.TTLSeconds; {
+		case v <= 0:
+			errs = append(errs, FieldError{Field: "ttl_seconds", Reason: "must be a positive number of seconds"})
+		case v > lim.MaxTTLSeconds:
+			errs = append(errs, FieldError{Field: "ttl_seconds", Reason: "must not exceed the server maximum of " + strconv.FormatInt(lim.MaxTTLSeconds, 10) + " seconds"})
+		default:
+			ttl = v
+		}
+	}
+
+	if len(errs) > 0 {
+		return nil, errs
+	}
+	m := &Mock{
+		updatedAt:  now,
+		namespace:  ns,
+		method:     method,
+		path:       path,
+		criteria:   criteria,
+		response:   response,
+		delay:      delay,
+		ttlSeconds: ttl,
+		signature:  computeSignature(ns, method, path, criteria),
+	}
+	if ttl > 0 {
+		m.expiresAt = now.Add(time.Duration(ttl) * time.Second)
+	}
+	return m, nil
+}
+
+// IsActive reports whether the mock has not expired at now. A mock is
+// expired from its expiry time onwards; a mock without TTL never expires.
+func (m *Mock) IsActive(now time.Time) bool {
+	return m.expiresAt.IsZero() || now.Before(m.expiresAt)
+}
+
+// ID returns the server-assigned ID.
+func (m *Mock) ID() ID { return m.id }
+
+// Owner returns the ID of the identity that created the mock.
+func (m *Mock) Owner() OwnerID { return m.owner }
+
+// Locked reports whether the mock is locked against updates and deletion.
+func (m *Mock) Locked() bool { return m.locked }
+
+// CreatedAt returns the creation time.
+func (m *Mock) CreatedAt() time.Time { return m.createdAt }
+
+// UpdatedAt returns the time of the creation or of the last update.
+func (m *Mock) UpdatedAt() time.Time { return m.updatedAt }
+
+// ExpiresAt returns the expiry time and true, or the zero time and false
+// when the mock never expires.
+func (m *Mock) ExpiresAt() (time.Time, bool) { return m.expiresAt, !m.expiresAt.IsZero() }
+
+// TTLSeconds returns the declared time to live and true, or 0 and false when
+// the mock has none.
+func (m *Mock) TTLSeconds() (int64, bool) { return m.ttlSeconds, m.ttlSeconds > 0 }
+
+// Namespace returns the mock's namespace.
+func (m *Mock) Namespace() Namespace { return m.namespace }
+
+// Method returns the mock's HTTP method.
+func (m *Mock) Method() Method { return m.method }
+
+// Path returns the mock's path template.
+func (m *Mock) Path() PathTemplate { return m.path }
+
+// Criteria returns the mock's match criteria.
+func (m *Mock) Criteria() Criteria { return m.criteria }
+
+// Response returns the mock's response specification.
+func (m *Mock) Response() Response { return m.response }
+
+// Delay returns the mock's delay specification.
+func (m *Mock) Delay() Delay { return m.delay }
+
+// Signature returns the mock's signature.
+func (m *Mock) Signature() Signature { return m.signature }
