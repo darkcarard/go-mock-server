@@ -78,7 +78,7 @@ All types live in package `mock`. Unexported fields keep invariants: a value obt
 - `Delay{kind DelayKind; min, max int64}`, in milliseconds. A fixed delay has `min == max`.
 - `Limits{MaxDelayMs int64; MaxTTLSeconds int64; MaxTemplateBytes int; MaxCriteria int; MaxResponseHeaders int}`.
 - `Definition`: the unvalidated input, built by inbound adapters.
-  - `Namespace string`, `Method string`, `Path string`.
+  - `Namespace *string` (nil means absent and becomes `default`; an empty string is rejected, per AC-006), `Method string`, `Path string`.
   - `Headers, Query []Criterion`.
   - `StatusCode int`, `ResponseHeaders []Header`, `BodyKind BodyKind`, `Body []byte`.
   - `DelayMs, MinDelayMs, MaxDelayMs *int64` and `TTLSeconds *int64`. Pointers distinguish "absent" from `0`, which AC-042 requires.
@@ -132,7 +132,7 @@ Contracts with other features:
 | Requirement | Component(s) | Notes |
 |---|---|---|
 | FR-001 | Definition & Mock, ID | `New` sets id, owner, `locked=false` and `createdAt=now`; `Replace` preserves them. |
-| FR-002 | Namespace, Definition & Mock | An empty input becomes `default`. |
+| FR-002 | Namespace, Definition & Mock | A nil namespace becomes `default`; an empty string is rejected. |
 | FR-003 | Method | |
 | FR-004 | Path template | |
 | FR-005 | Criteria | |

@@ -10,3 +10,5 @@
 | 4 | 2026-11-23T16:07:59Z | agent:claude-code | technical-drafting | spec.create | info |  | created specs/mock-domain/technical.md from template ("Mock Domain Model") |
 | 5 | 2026-11-23T17:26:45Z | user:1944688+darkcarard@users.noreply.github.com | technical-drafting | spec.approve | started | technical |  |
 | 6 | 2026-11-23T17:26:45Z | user:1944688+darkcarard@users.noreply.github.com | technical-approved | spec.approve | completed (#5) | technical, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008 | technical.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
+| 7 | 2026-11-23T17:28:49Z | user:1944688+darkcarard@users.noreply.github.com | technical-drafting | spec.approve | started | technical |  |
+| 8 | 2026-11-23T17:28:49Z | user:1944688+darkcarard@users.noreply.github.com | technical-approved | spec.approve | completed (#7) | technical, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008 | technical.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
