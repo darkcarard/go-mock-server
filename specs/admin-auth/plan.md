@@ -4,7 +4,7 @@ title: Admin Authentication and Authorization
 status: draft
 version: 1
 functional_hash: "sha256:41b88deb27640df14c04735b33b86d551ebf1f52f1b3cd21e2d818575812ad76"
-technical_hash: "sha256:98bf651d848d1b0321b3d070cb93b4d15b27930b69add6151c0891d8ea4d1fb3"
+technical_hash: "sha256:80a761a29c086656ac6aee2a31f6dc46331c3e270ab99a092505ba5977a42f8b"
 ---
 
 # Admin Authentication and Authorization: Implementation Plan
