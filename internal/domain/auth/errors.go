@@ -51,20 +51,33 @@ func (e *DeniedError) Unwrap() error {
 
 // EntryProblem is one invalid entry of the API key configuration. Index is
 // the zero-based position of the entry, or -1 for a problem with the
-// configuration as a whole. It never holds a key value.
+// configuration as a whole. Identity is the entry's identity ID, or empty
+// when that identity is itself invalid, so that a key pasted into the wrong
+// field is never echoed. It never holds a key value.
 type EntryProblem struct {
 	Index    int
 	Identity string
 	Reason   string
 }
 
-// String renders the problem as `admin_keys[i] (identity "x"): reason`, or
-// `admin_keys: reason` when Index is -1.
+// String renders the problem as `admin_keys[i] (identity "x"): reason`,
+// `admin_keys[i]: reason` when Identity is empty, or `admin_keys: reason`
+// when Index is -1.
 func (p EntryProblem) String() string {
 	if p.Index < 0 {
 		return "admin_keys: " + p.Reason
 	}
-	return "admin_keys[" + strconv.Itoa(p.Index) + "] (identity " + strconv.Quote(p.Identity) + "): " + p.Reason
+	return entryRef(p.Index, p.Identity) + ": " + p.Reason
+}
+
+// entryRef names a configuration entry by position, and by identity when
+// identity is not empty.
+func entryRef(index int, identity string) string {
+	ref := "admin_keys[" + strconv.Itoa(index) + "]"
+	if identity != "" {
+		ref += " (identity " + strconv.Quote(identity) + ")"
+	}
+	return ref
 }
 
 // ConfigError reports an invalid API key configuration with every problem

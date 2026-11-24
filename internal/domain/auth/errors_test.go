@@ -54,7 +54,7 @@ func TestConfigError_Error_ListsProblemsInOrder(t *testing.T) {
 	}}
 	want := `invalid admin key configuration: admin_keys: at least one key is required; ` +
 		`admin_keys[0] (identity "alice"): unknown role; ` +
-		`admin_keys[3] (identity ""): identity is required`
+		`admin_keys[3]: identity is required`
 	if got := err.Error(); got != want {
 		t.Fatalf("Error() =\n%q\nwant\n%q", got, want)
 	}
