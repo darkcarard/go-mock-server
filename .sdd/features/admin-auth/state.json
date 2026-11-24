@@ -4,7 +4,7 @@
   "description": "API-key authentication, roles, ownership and locking rules that protect mock management in the Admin API.",
   "created_at": "2026-11-24T15:57:27.519077589Z",
   "created_by": "agent claude-code",
-  "phase": "functional-approved",
+  "phase": "technical-approved",
   "approvals": {
     "functional": {
       "hash": "sha256:41b88deb27640df14c04735b33b86d551ebf1f52f1b3cd21e2d818575812ad76",
@@ -62,8 +62,25 @@
         "NFR-001",
         "NFR-002"
       ]
+    },
+    "technical": {
+      "hash": "sha256:98bf651d848d1b0321b3d070cb93b4d15b27930b69add6151c0891d8ea4d1fb3",
+      "source_hashes": {
+        "functional": "sha256:41b88deb27640df14c04735b33b86d551ebf1f52f1b3cd21e2d818575812ad76"
+      },
+      "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
+      "at": "2026-11-24T16:16:20.931834816Z",
+      "ids": [
+        "ADR-001",
+        "ADR-002",
+        "ADR-003",
+        "ADR-004",
+        "ADR-005",
+        "ADR-006",
+        "ADR-007"
+      ]
     }
   },
   "current": {},
-  "updated_at": "2026-11-24T16:06:37.436895657Z"
+  "updated_at": "2026-11-24T16:16:20.93441631Z"
 }
