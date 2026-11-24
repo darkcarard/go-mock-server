@@ -24,6 +24,7 @@ Run `gofmt`, `go vet` and `go test -race` after every code change, and before de
 ## Workflow (Quipu SDD)
 
 - **Spec first.** Do not write or change production code in `cmd/` or `internal/` unless an approved spec for it exists in `specs/<feature>/` (`functional.md`, `technical.md`, `plan.md`). If the user asks for a feature with no spec, draft the spec first with `/sdd-spec`.
+- **Backlog.** Before drafting any spec, read `docs/BACKLOG.md` and raise with the user the items listed for that feature. Record newly deferred follow-ups there, not in agent memory, and remove an item once it is specified or dropped.
 - **Approvals belong to the user.** Never run `sdd spec approve`, `sdd plan approve`, `sdd approve` or `sdd merge`. Tell the user which command to run.
 - **Work one task at a time** inside the feature's worktree (`.sdd/worktrees/<feature>`). Stay within the files the plan lists for that task.
 - **Traceability.** Every use case and test maps to an `FR-###`/`AC-###` of the active spec. Reference the IDs in test names or comments where helpful.
@@ -57,6 +58,7 @@ specs/                       # Quipu specs (managed by sdd)
 .sdd/                        # Quipu state, templates, profiles
 deployments/                 # Dockerfile, docker-compose.yml (Phase 2)
 docs/BRIEF.md
+docs/BACKLOG.md              # deferred follow-ups, read before drafting a spec
 CLAUDE.md
 ```
 
