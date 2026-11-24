@@ -319,3 +319,69 @@ func TestNew_InputMutatedAfterCreation_MockUnchanged(t *testing.T) {
 		t.Fatalf("mock response or criteria changed after mutating the input")
 	}
 }
+
+// covers: AC-027, AC-031
+func TestMock_WithLocked_LockAndUnlock_ChangeOnlyTheFlag(t *testing.T) {
+	def := validDefinition()
+	def.TTLSeconds = i64(60)
+	original := mustNew(t, def, t0)
+
+	locked := original.WithLocked(true)
+	if !locked.Locked() {
+		t.Fatal("WithLocked(true).Locked() = false")
+	}
+	if original.Locked() {
+		t.Fatal("WithLocked modified its receiver")
+	}
+
+	unlocked := locked.WithLocked(false)
+	if unlocked.Locked() {
+		t.Fatal("WithLocked(false).Locked() = true")
+	}
+
+	for name, got := range map[string]*Mock{"locked": locked, "unlocked": unlocked} {
+		t.Run(name, func(t *testing.T) {
+			if got.ID() != original.ID() || got.Owner() != original.Owner() {
+				t.Fatalf("identity changed")
+			}
+			if got.Signature() != original.Signature() || !reflect.DeepEqual(got.Response(), original.Response()) {
+				t.Fatalf("definition changed")
+			}
+			if !got.CreatedAt().Equal(original.CreatedAt()) || !got.UpdatedAt().Equal(original.UpdatedAt()) {
+				t.Fatalf("times changed: created %v updated %v", got.CreatedAt(), got.UpdatedAt())
+			}
+			gotExp, gotHas := got.ExpiresAt()
+			wantExp, wantHas := original.ExpiresAt()
+			if gotHas != wantHas || !gotExp.Equal(wantExp) {
+				t.Fatalf("ExpiresAt() = %v, %v; want %v, %v", gotExp, gotHas, wantExp, wantHas)
+			}
+			gotTTL, _ := got.TTLSeconds()
+			wantTTL, _ := original.TTLSeconds()
+			if gotTTL != wantTTL {
+				t.Fatalf("TTLSeconds() = %d, want %d", gotTTL, wantTTL)
+			}
+			if !reflect.DeepEqual(got.Delay(), original.Delay()) || !reflect.DeepEqual(got.Criteria(), original.Criteria()) {
+				t.Fatalf("delay or criteria changed")
+			}
+			sameFlag := *got
+			sameFlag.locked = original.locked
+			if !reflect.DeepEqual(&sameFlag, original) {
+				t.Fatalf("WithLocked changed a field other than locked")
+			}
+		})
+	}
+}
+
+// covers: AC-030
+func TestMock_WithLocked_SameState_ReturnsEqualMock(t *testing.T) {
+	unlocked := mustNew(t, validDefinition(), t0)
+	if again := unlocked.WithLocked(false); !reflect.DeepEqual(again, unlocked) {
+		t.Fatal("unlocking an unlocked mock changed it")
+	}
+
+	locked := unlocked.WithLocked(true)
+	again := locked.WithLocked(true)
+	if !again.Locked() || !reflect.DeepEqual(again, locked) {
+		t.Fatal("locking a locked mock changed it")
+	}
+}
