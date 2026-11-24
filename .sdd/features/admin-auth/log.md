@@ -10,3 +10,6 @@
 | 4 | 2026-11-24T16:13:31Z | agent:claude-code | technical-drafting | spec.create | info |  | created specs/admin-auth/technical.md from template ("Admin Authentication and Authorization") |
 | 5 | 2026-11-24T16:16:20Z | user:1944688+darkcarard@users.noreply.github.com | technical-drafting | spec.approve | started | technical |  |
 | 6 | 2026-11-24T16:16:20Z | user:1944688+darkcarard@users.noreply.github.com | technical-approved | spec.approve | completed (#5) | technical, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007 | technical.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
+| 7 | 2026-11-24T16:17:23Z | agent:claude-code | plan-drafting | plan.create | info |  | created specs/admin-auth/plan.md from template ("Admin Authentication and Authorization") |
+| 8 | 2026-11-24T16:18:58Z | user:1944688+darkcarard@users.noreply.github.com | plan-drafting | plan.approve | started | plan |  |
+| 9 | 2026-11-24T16:18:58Z | user:1944688+darkcarard@users.noreply.github.com | plan-approved | plan.approve | completed (#8) | plan | plan.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
