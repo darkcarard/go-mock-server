@@ -4,7 +4,7 @@
   "description": "API-key authentication, roles, ownership and locking rules that protect mock management in the Admin API.",
   "created_at": "2026-11-24T15:57:27.519077589Z",
   "created_by": "agent claude-code",
-  "phase": "plan-approved",
+  "phase": "plan-drafting",
   "approvals": {
     "functional": {
       "hash": "sha256:41b88deb27640df14c04735b33b86d551ebf1f52f1b3cd21e2d818575812ad76",
@@ -73,12 +73,12 @@
       "at": "2026-11-24T16:18:58.853026788Z"
     },
     "technical": {
-      "hash": "sha256:98bf651d848d1b0321b3d070cb93b4d15b27930b69add6151c0891d8ea4d1fb3",
+      "hash": "sha256:80a761a29c086656ac6aee2a31f6dc46331c3e270ab99a092505ba5977a42f8b",
       "source_hashes": {
         "functional": "sha256:41b88deb27640df14c04735b33b86d551ebf1f52f1b3cd21e2d818575812ad76"
       },
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
-      "at": "2026-11-24T16:16:20.931834816Z",
+      "at": "2026-11-24T16:56:57.853681409Z",
       "ids": [
         "ADR-001",
         "ADR-002",
@@ -90,6 +90,122 @@
       ]
     }
   },
+  "groups": [
+    {
+      "id": "G1",
+      "status": "approved",
+      "base_sha": "44f0d0044328aa74dc58cbc6aaec5734e0a0c052",
+      "commit_sha": "5bef74f14e2707d56565b0c1e8f723149e02178a",
+      "tasks": [
+        {
+          "id": "T1.1",
+          "status": "done",
+          "checkpoint_sha": "b6e58b88079cb34c23d38f6d916566597806bc81",
+          "summary": "Add auth sentinels, DeniedError (unwraps to Kind, names mock ID) and ConfigError/EntryProblem with stable formatting"
+        },
+        {
+          "id": "T1.2",
+          "status": "done",
+          "checkpoint_sha": "f087acb804f2972aa26428890b3d3e67681e3fb8",
+          "summary": "Add Role/ParseRole, IdentityID/ParseIdentityID (1-64 chars of [A-Za-z0-9._-]) and Identity with OwnerID/IsAdmin"
+        },
+        {
+          "id": "T1.3",
+          "status": "done",
+          "checkpoint_sha": "723a24f360d87ad324823a2a4a64da9d634e1be7",
+          "summary": "Add Mock.WithLocked returning a copy with only the locked flag changed (times, TTL and definition kept)"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 41ms]\nlint:       passed  [go vet ./..., 42ms]\ntest:       passed  [go test -race ./..., 46ms]\n"
+    },
+    {
+      "id": "G2",
+      "status": "approved",
+      "base_sha": "5bef74f14e2707d56565b0c1e8f723149e02178a",
+      "commit_sha": "59e4f20db721e8bbdd27615231fd4486340f31c4",
+      "tasks": [
+        {
+          "id": "T2.1",
+          "status": "done",
+          "checkpoint_sha": "c8a59113039370f8532e9eb7fd11a731efd3915a",
+          "summary": "Add Action and Authorize (read open, owner-or-admin, then lock check for update/delete; unknown action or nil mock fails closed)"
+        },
+        {
+          "id": "T2.2",
+          "status": "done",
+          "checkpoint_sha": "0fddd5f6b289c7b365b24e85559a82a973e8c0d3",
+          "summary": "Add PartitionDeletion with SkipReason/Skipped, built on Authorize(ActionDelete), preserving input order"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 32ms]\nlint:       passed  [go vet ./..., 44ms]\ntest:       passed  [go test -race ./..., 1.177s]\n"
+    },
+    {
+      "id": "G3",
+      "status": "approved",
+      "base_sha": "59e4f20db721e8bbdd27615231fd4486340f31c4",
+      "commit_sha": "5b0c0437803eaac2c4126d98c3fb867b0d0657ac",
+      "tasks": [
+        {
+          "id": "T3.1",
+          "status": "done",
+          "checkpoint_sha": "1c943bc39831065afbdb1fb7b4e4b182dca57996",
+          "summary": "Add KeyEntry, Keyring and NewKeyring: validates every entry (key 32-256 printable ASCII, role, identity, duplicate keys via digests, one role per identity), reports all problems without key values, stores only SHA-256 digests"
+        },
+        {
+          "id": "T3.2",
+          "status": "done",
+          "checkpoint_sha": "381f341c5de32216fc7a96564b6c86be09a4a49a",
+          "summary": "Add constant-time Keyring.Authenticate (SHA-256 digest, full scan with ConstantTimeCompare/Select, >256-byte tokens rejected) plus NFR benchmarks (~1.6 µs/op with 100 keys; shared vs no prefix within ~3%)"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 55ms]\nlint:       passed  [go vet ./..., 44ms]\ntest:       passed  [go test -race ./..., 46ms]\n"
+    },
+    {
+      "id": "G4",
+      "status": "approved",
+      "base_sha": "5b0c0437803eaac2c4126d98c3fb867b0d0657ac",
+      "commit_sha": "b0e12bea2ff48ab8fe753ded360bfa4465978ce3",
+      "tasks": [
+        {
+          "id": "T4.1",
+          "status": "done",
+          "checkpoint_sha": "62386b6ee29995a50bfc51990bd85a5416588675",
+          "summary": "Add internal/config LoadAdminKeys: inline or file JSON (mutually exclusive, 1 MiB cap), strict decoding, offset-only error messages that never echo input"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 53ms]\nlint:       passed  [go vet ./..., 45ms]\ntest:       passed  [go test -race ./..., 48ms]\n"
+    },
+    {
+      "id": "G5",
+      "status": "approved",
+      "base_sha": "b0e12bea2ff48ab8fe753ded360bfa4465978ce3",
+      "commit_sha": "2f099a0550385953d84122c7d475c2c338c14694",
+      "tasks": [
+        {
+          "id": "T5.1",
+          "status": "done",
+          "checkpoint_sha": "7089d763eab3a2c5741d1fdefaf524c63f8f9cd4",
+          "summary": "Add httpadmin WriteError and nested JSON error body: 401+WWW-Authenticate fixed body, 403 forbidden and 423 mock_locked with mock_id, 500 internal without detail"
+        },
+        {
+          "id": "T5.2",
+          "status": "done",
+          "checkpoint_sha": "3a0edc88c296ee4458a77630b291c6ad0d92ecf6",
+          "summary": "Add RequireAuth middleware (single Authorization header, case-insensitive Bearer, strict token, uniform 401, secret-free slog logging) and IdentityFrom via unexported context key"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 63ms]\nlint:       passed  [go vet ./..., 57ms]\ntest:       passed  [go test -race ./..., 55ms]\n"
+    }
+  ],
   "current": {},
-  "updated_at": "2026-11-24T16:18:58.855894234Z"
+  "run_id": "20261124-161952-22f7",
+  "worktree": ".sdd/worktrees/admin-auth",
+  "branch": "sdd/admin-auth",
+  "checkpoint_sha": "2f099a0550385953d84122c7d475c2c338c14694",
+  "updated_at": "2026-11-24T16:56:57.858008948Z"
 }

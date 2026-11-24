@@ -90,7 +90,7 @@ Implement `Authenticate(token string) (Identity, bool)`: reject tokens over 256 
 ### T4.1: LoadAdminKeys
 - covers: [FR-001, AC-001, FR-002, AC-003, AC-009, FR-005]
 - files: [internal/config/adminkeys.go, internal/config/adminkeys_test.go]
-- done_when: Inline JSON and a file (through a fake `readFile`) yield the same entries, and passing them to `auth.NewKeyring` authenticates `key-A` as `alice`; both variables set fails as ambiguous; neither set returns no entries and `NewKeyring` then reports the missing key; unknown fields, trailing data, input over 1 MiB and malformed JSON fail; a malformed input that contains a key never shows it in the error; a `readFile` error is wrapped with the path.
+- done_when: Inline JSON and a file (through a fake `readFile`) yield the same entries, and passing them to `auth.NewKeyring` authenticates `key-A` as `alice`; both variables set fails as ambiguous; neither set returns no entries and `NewKeyring` then reports the missing key; unknown fields, trailing data, input over 1 MiB and malformed JSON fail; a malformed input that contains a key never shows it in the error; a `readFile` error wraps its cause without echoing the path, even when the variable holds the keys JSON.
 - verify: TestLoadAdminKeys_.*
 
 Implement `EnvAdminKeys`, `EnvAdminKeysFile` and `LoadAdminKeys(lookupEnv, readFile)` with strict decoding (`DisallowUnknownFields`, single value) and offset-only error messages (ADR-001).
