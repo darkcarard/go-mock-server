@@ -6,8 +6,8 @@ import (
 )
 
 // Mock is a validated, immutable mock. It is created with New and changed
-// only by Replace, which returns a new value, so a published *Mock can be
-// shared between goroutines without locks.
+// only by Replace and WithLocked, which return a new value, so a published
+// *Mock can be shared between goroutines without locks.
 type Mock struct {
 	id        ID
 	owner     OwnerID
@@ -65,6 +65,19 @@ func (m *Mock) Replace(def Definition, now time.Time, lim Limits) (*Mock, error)
 	next.locked = m.locked
 	next.createdAt = m.createdAt
 	return next, nil
+}
+
+// WithLocked returns a copy of m with its locked flag set to locked. The
+// definition, owner, creation and update times and expiry are unchanged, so
+// locking never renews a TTL. Calling it with the current state returns an
+// equal copy. m itself is never modified.
+//
+// The copy shares m's internal slices, which is safe because a Mock never
+// mutates them after construction and every getter returns copies.
+func (m *Mock) WithLocked(locked bool) *Mock {
+	next := *m
+	next.locked = locked
+	return &next
 }
 
 // build validates every field of def, in a fixed order, and returns the mock
