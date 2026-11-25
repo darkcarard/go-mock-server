@@ -13,6 +13,10 @@ Deferred decisions and follow-ups found while building features. They are not re
 1. **Persist logical deletion.** Store `deleted_at`, `deleted_by` and `purge_at` with each mock, so that deleted mocks survive a restart and stay restorable until `purge_at` (admin-api FR-010, FR-018, FR-020).
 2. **Physical purge.** The background purge removes expired mocks and deleted mocks whose `purge_at` has passed. Until then, `admin-api` keeps both in memory and only hides them.
 
+## For `mongo-storage`
+
+1. **Write lock ignores cancellation.** `admin.Service` serializes writes with a `sync.Mutex` held from the first read to the save (admin-api ADR-003). A request whose client has gone still waits for the lock. This is harmless with the in-memory repository, but under a networked repository a slow save would queue abandoned requests. Decide on a context-aware lock (for example a one-slot channel with `select` on `ctx.Done()`), together with storage-level uniqueness for several instances.
+
 ## For any spec that touches path validation
 
 1. **Dot segments.** A mock path such as `/a/../b` is accepted as static text. Decide whether `.` and `..` segments should be rejected. This needs a new FR/AC, either in a `mock-domain` revision or in a later feature.
