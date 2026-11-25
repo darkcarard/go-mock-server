@@ -4,7 +4,7 @@
   "description": "REST Admin API to create, read, update, delete, lock, list and bulk-delete mocks, applying the admin-auth policy.",
   "created_at": "2026-11-25T16:42:05.233610773Z",
   "created_by": "agent claude-code",
-  "phase": "plan-approved",
+  "phase": "validated",
   "approvals": {
     "functional": {
       "hash": "sha256:31df8dd0b66a19cc4436136f877e6af1ac2bab003680cf560c2077b3eb261237",
@@ -143,6 +143,277 @@
       ]
     }
   },
+  "groups": [
+    {
+      "id": "G1",
+      "status": "approved",
+      "base_sha": "5fa53547dcbb4043e75b9c886fe29465fde3a42e",
+      "commit_sha": "bbf8f6f4da1c741eb998a7027c9001c68b640b89",
+      "tasks": [
+        {
+          "id": "T1.1",
+          "status": "done",
+          "checkpoint_sha": "f5e6db5cc29fe6dc1d25ff50126701dc0c770567",
+          "summary": "Add ErrMockNotFound and NotFoundError{ID}; qualify existing mock-domain covers in errors_test.go"
+        },
+        {
+          "id": "T1.2",
+          "status": "done",
+          "checkpoint_sha": "796a4a4c5db8663c262225e4623606b2b173a1b1",
+          "summary": "Add logical deletion to mock.Mock (MarkDeleted, Restored, Deletion, IsDeleted, IsRestorable); IsActive excludes deleted mocks"
+        },
+        {
+          "id": "T1.3",
+          "status": "done",
+          "checkpoint_sha": "b647d78724baab6ec4832126dd4585afc6848438",
+          "summary": "Add auth.ActionRestore (owner or admin, no lock check); qualify admin-auth covers in policy_test.go; unknown-action test now uses ActionRestore+1"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 60ms]\nlint:       passed  [go vet ./..., 56ms]\ntest:       passed  [go test -race ./..., 411ms]\n"
+    },
+    {
+      "id": "G2",
+      "status": "approved",
+      "base_sha": "bbf8f6f4da1c741eb998a7027c9001c68b640b89",
+      "commit_sha": "2a914f9938d1969f2228a77813d661929f934946",
+      "tasks": [
+        {
+          "id": "T2.1",
+          "status": "done",
+          "checkpoint_sha": "b4caad2d84f3d5b0cc1998447bd6e3a2f5b271bb",
+          "summary": "Add MockRepository, ListQuery, Position (with Less) and Clock ports with documented contracts and a table test for Position.Less"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 47ms]\nlint:       passed  [go vet ./..., 57ms]\ntest:       passed  [go test -race ./..., 259ms]\n"
+    },
+    {
+      "id": "G3",
+      "status": "approved",
+      "base_sha": "2a914f9938d1969f2228a77813d661929f934946",
+      "commit_sha": "c56c78b2eac1a4da366f66f501858fa18705a8e1",
+      "tasks": [
+        {
+          "id": "T3.1",
+          "status": "done",
+          "checkpoint_sha": "2c9bd8a8e6e97e4c54eada5933b0821be2f6cdab",
+          "summary": "Add ErrInvalidQuery/QueryError and test fakes (clock, sequential ID reader, contract-faithful in-memory repository with failing Save)"
+        },
+        {
+          "id": "T3.2",
+          "status": "done",
+          "checkpoint_sha": "0bd23cb3ef51ae097946d0cd6031d6d4303c4158",
+          "summary": "Add Service with write mutex, CreateMock (limits, duplicate/ambiguity, atomic save, cancellation) and GetMock (not found for unknown/deleted/expired/malformed IDs), with concurrency test"
+        },
+        {
+          "id": "T3.3",
+          "status": "done",
+          "checkpoint_sha": "f545b55198936d82404373009583d41c145fb5d3",
+          "summary": "Add UpdateMock (authorize before validate, lock check, Replace, registration check, atomic save) with rejection tests leaving the mock unchanged"
+        },
+        {
+          "id": "T3.4",
+          "status": "done",
+          "checkpoint_sha": "d0034f31cf83ad911ffb5b301b62fa18281e5840",
+          "summary": "Add DeleteMock (logical deletion with configured retention after ownership/lock checks) and SetLocked (idempotent, flag only), with tests"
+        },
+        {
+          "id": "T3.5",
+          "status": "done",
+          "checkpoint_sha": "faac50a1c2c878a935ffc58ceba2f61b204f3ba0",
+          "summary": "Add RestoreMock (restorable-only, owner/admin, registration check, atomic save) with retention boundary, expiry, conflict and save-failure tests"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 44ms]\nlint:       passed  [go vet ./..., 58ms]\ntest:       passed  [go test -race ./..., 1.291s]\n"
+    },
+    {
+      "id": "G4",
+      "status": "approved",
+      "base_sha": "c56c78b2eac1a4da366f66f501858fa18705a8e1",
+      "commit_sha": "658cef23f1f5164afdad445fda0f05f089cbd341",
+      "tasks": [
+        {
+          "id": "T4.1",
+          "status": "done",
+          "checkpoint_sha": "55a546f1a4ff192f545e4d15e833cbe79ccecedd",
+          "summary": "Add HMAC-SHA256 keyset cursor codec bound to a filter digest (ADR-007), rejecting tampered, truncated, foreign-key, random or other-filter tokens as QueryError on cursor"
+        },
+        {
+          "id": "T4.2",
+          "status": "done",
+          "checkpoint_sha": "faf20c47d38c701ef2c8ddbc8b2b08e5ca1aea38",
+          "summary": "Add ListMocks with domain-parser validation of every filter, limit 1-500 (default 50), keyset pagination via signed cursor, non-nil empty pages and deleted=true visibility"
+        },
+        {
+          "id": "T4.3",
+          "status": "done",
+          "checkpoint_sha": "91438a117691328ddbef5beac06f54433d96f48d",
+          "summary": "Add BulkDelete: required namespace, optional owner, PartitionDeletion skips (locked/forbidden), one all-or-nothing Save, already-deleted mocks ignored, non-nil empty slices"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 66ms]\nlint:       passed  [go vet ./..., 60ms]\ntest:       passed  [go test -race ./..., 1.303s]\n"
+    },
+    {
+      "id": "G5",
+      "status": "approved",
+      "base_sha": "658cef23f1f5164afdad445fda0f05f089cbd341",
+      "commit_sha": "a283be43e1a81d896bc1651760bcad616254038d",
+      "tasks": [
+        {
+          "id": "T5.1",
+          "status": "done",
+          "checkpoint_sha": "2c08e19a32fbdb1f2df4733c6d135e8946e787e2",
+          "summary": "Add in-memory MockRepository (map + RWMutex): any-state Get/FindByShape, filtered List with domain visibility, (CreatedAt, ID) order, After/Limit, atomic Save rejecting nil"
+        },
+        {
+          "id": "T5.2",
+          "status": "done",
+          "checkpoint_sha": "267163be35587e17f64b274b3492fb7382d9cb7b",
+          "summary": "Add clock.System returning time.Now().UTC() as the production ports.Clock"
+        },
+        {
+          "id": "T5.3",
+          "status": "done",
+          "checkpoint_sha": "ae81eda2df5b639d419fcf9e3030871243e659a6",
+          "summary": "Add 10k-mock service test paging every mock once, and CreateMock/ListMocks(500) benchmarks reporting p99 (local: 0.22 ms / 4.2 ms)"
+        }
+      ],
+      "verification": "build:      passed  [go build ./..., 45ms]\nlint:       passed  [go vet ./..., 63ms]\ntest:       passed  [go test -race ./..., 5.795s]\n"
+    },
+    {
+      "id": "G6",
+      "status": "approved",
+      "base_sha": "a283be43e1a81d896bc1651760bcad616254038d",
+      "commit_sha": "c9f1a5cc0771ac9a62c44edf3c9a1c5d13855af4",
+      "tasks": [
+        {
+          "id": "T6.1",
+          "status": "done",
+          "checkpoint_sha": "05347b2c13c137fa87b87fe45cd2adb12f1de81b",
+          "summary": "Extend WriteError with every admin-api row (404/409/400 fields/invalid_query/413/415/404 route/405 Allow), 64-byte UTF-8-safe mock_id, admin-auth bodies byte-identical, covers qualified",
+          "undeclared": [
+            ".sdd/features/admin-api/reviews/G5.md"
+          ]
+        },
+        {
+          "id": "T6.2",
+          "status": "done",
+          "checkpoint_sha": "c0116e85945ae51fe0a3c0aa0eaccd568547722f",
+          "summary": "Add securityHeaders (five headers on every response) and accessLog (one Info record: method, path, status, identity, duration_ms; never body/query/headers) with recordIdentity after RequireAuth"
+        },
+        {
+          "id": "T6.3",
+          "status": "done",
+          "checkpoint_sha": "54eafce8d5337283a31fa3a04681822b4d1ac6a0",
+          "summary": "Add strict decodeBody (json/v2): 415 for non-JSON types, 413 over the limit, malformed for invalid/non-object/trailing/duplicate/type mismatch, unknown_field with dotted path reported before type mismatches"
+        },
+        {
+          "id": "T6.4",
+          "status": "done",
+          "checkpoint_sha": "3b4f31ea1cbeddb95a1f2568f9f6ea38e4a2cb12",
+          "summary": "Add request/response DTOs: request→Definition (compacted JSON body, text body, criteria maps, header list, optional numbers, read-only fields ignored, body+body_text invalid naming body); mock→representation with RFC 3339 UTC, nulls, JSON body as value"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 47ms]\nlint:       passed  [go vet ./..., 62ms]\ntest:       passed  [go test -race ./..., 1.297s]\n"
+    },
+    {
+      "id": "G7",
+      "status": "approved",
+      "base_sha": "c9f1a5cc0771ac9a62c44edf3c9a1c5d13855af4",
+      "commit_sha": "12d39fea736060062dbbb3abf4e17ff0034fc014",
+      "tasks": [
+        {
+          "id": "T7.1",
+          "status": "done",
+          "checkpoint_sha": "907d9e1e3df352d17d03ed675c4d76ae5e593a57",
+          "summary": "Add NewHandler (securityHeaders → accessLog → RequireAuth → recordIdentity → mux, method patterns + 405 fallbacks, JSON 404), MockService interface, create (201 + Location) and get handlers, 500 cause logged at ERROR"
+        },
+        {
+          "id": "T7.2",
+          "status": "done",
+          "checkpoint_sha": "a5f2ba015990fe4eb634d23774c296ba1d6b2eed",
+          "summary": "Add PUT (200/403/423/400/404, read representation round-trips), DELETE (204, no body, logical), lock/unlock and restore handlers with route registration"
+        },
+        {
+          "id": "T7.3",
+          "status": "done",
+          "checkpoint_sha": "58347f9e5d854838de1274c8756685bece0b32fd",
+          "summary": "Add list (single known params, {\"mocks\":[...]} with next_cursor only when more) and bulk delete (deleted/skipped always arrays) handlers, rejecting unknown/repeated/unparsable params as invalid_query"
+        },
+        {
+          "id": "T7.4",
+          "status": "done",
+          "checkpoint_sha": "10f25bc72628b0161c62d183e97b5f42482974a4",
+          "summary": "Add BenchmarkGetHandler_Parallel50 (50 concurrent in-process clients through the full chain, reports req/s; local ~380k req/s) and its fixture test"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 139ms]\nlint:       passed  [go vet ./..., 66ms]\ntest:       passed  [go test -race ./..., 1.373s]\n"
+    },
+    {
+      "id": "G8",
+      "status": "approved",
+      "base_sha": "12d39fea736060062dbbb3abf4e17ff0034fc014",
+      "commit_sha": "c5d2283ea752a39166566e3f057af73e43d93c23",
+      "tasks": [
+        {
+          "id": "T8.1",
+          "status": "done",
+          "checkpoint_sha": "bb1e7d4003565e0d21fba0a9528e1b07b8e64adf",
+          "summary": "Add config.LoadServer: MOCKSERVER_* address, body limit, mock limits and retention with defaults, empty = unset, positive-integer validation naming each variable, body >= template check naming both"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 66ms]\nlint:       passed  [go vet ./..., 67ms]\ntest:       passed  [go test -race ./..., 1.232s]\n"
+    },
+    {
+      "id": "G9",
+      "status": "approved",
+      "base_sha": "c5d2283ea752a39166566e3f057af73e43d93c23",
+      "commit_sha": "17a6a948e639c0bf2c208835b3c60754bea9ec4a",
+      "tasks": [
+        {
+          "id": "T9.1",
+          "status": "done",
+          "checkpoint_sha": "ce3406eea8ba1111dc3150a19149c4ee4f0e5c66",
+          "summary": "Add serve: http.Server with ADR-008 timeouts, graceful Shutdown on ctx end (in-flight completes, new connections refused, 10 s budget); main.go added early so the main package builds",
+          "undeclared": [
+            "cmd/mockserver/main.go"
+          ]
+        },
+        {
+          "id": "T9.2",
+          "status": "done",
+          "checkpoint_sha": "577ec5b7bb9b3122285c6268e397e33c7760ee14",
+          "summary": "Add run wiring tests (bad keys/limits/busy address exit 1 naming the cause without key values; valid config serves and exits 0 on cancel) and update the CLAUDE.md layout (config, storage/memory, clock, admin use cases)"
+        },
+        {
+          "id": "T9.3",
+          "status": "done",
+          "checkpoint_sha": "362b2b7fc3412aadf1de647dacc895c358e948fd",
+          "summary": "Add binary integration tests (integration tag): default 127.0.0.1:8081 loopback only, configured address, bad keys/limits/busy address exit non-zero naming cause without key values, SIGTERM exit 0, full lifecycle flow over HTTP"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 243ms]\nlint:       passed  [go vet ./..., 66ms]\ntest:       passed  [go test -race ./..., 1.403s]\n"
+    }
+  ],
   "current": {},
-  "updated_at": "2026-11-25T18:37:14.842919052Z"
+  "run_id": "20261125-184026-15b9",
+  "worktree": ".sdd/worktrees/admin-api",
+  "branch": "sdd/admin-api",
+  "checkpoint_sha": "17a6a948e639c0bf2c208835b3c60754bea9ec4a",
+  "validated_sha": "17a6a948e639c0bf2c208835b3c60754bea9ec4a",
+  "merged": {
+    "into": "main",
+    "sha": "17a6a948e639c0bf2c208835b3c60754bea9ec4a",
+    "ff": true,
+    "by": "user:1944688+darkcarard@users.noreply.github.com",
+    "at": "2026-11-25T18:21:02.376316733-05:00"
+  },
+  "updated_at": "2026-11-25T23:21:02.406533841Z"
 }
