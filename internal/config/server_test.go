@@ -1,0 +1,161 @@
+package config
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/darkcarard/go-mock-server/internal/domain/mock"
+)
+
+var numericVars = []string{
+	EnvAdminMaxBodyBytes, EnvMaxDelayMs, EnvMaxTTLSeconds, EnvMaxTemplateBytes,
+	EnvMaxCriteria, EnvMaxResponseHeaders, EnvDeletedRetention,
+}
+
+// covers: admin-api/FR-001, admin-api/FR-002, admin-api/AC-001, admin-api/AC-005
+func TestLoadServer_NothingSet_Defaults(t *testing.T) {
+	for name, vars := range map[string]map[string]string{
+		"unset": nil,
+		"empty": {EnvAdminAddr: "", EnvAdminMaxBodyBytes: "", EnvMaxDelayMs: "", EnvMaxTTLSeconds: "", EnvMaxTemplateBytes: "",
+			EnvMaxCriteria: "", EnvMaxResponseHeaders: "", EnvDeletedRetention: ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := LoadServer(env(vars))
+			if err != nil {
+				t.Fatalf("LoadServer() error = %v", err)
+			}
+			want := Server{
+				AdminAddr:    "127.0.0.1:8081",
+				MaxBodyBytes: 262144,
+				Limits:       mock.Limits{MaxDelayMs: 30000, MaxTTLSeconds: 86400, MaxTemplateBytes: 65536, MaxCriteria: 16, MaxResponseHeaders: 32},
+				Retention:    24 * time.Hour,
+			}
+			if got != want {
+				t.Fatalf("LoadServer() = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+// covers: admin-api/FR-001, admin-api/FR-002, admin-api/AC-006
+func TestLoadServer_EverythingSet_Applied(t *testing.T) {
+	got, err := LoadServer(env(map[string]string{
+		EnvAdminAddr:          "127.0.0.1:9091",
+		EnvAdminMaxBodyBytes:  "100000",
+		EnvMaxDelayMs:         "5000",
+		EnvMaxTTLSeconds:      "600",
+		EnvMaxTemplateBytes:   "100000",
+		EnvMaxCriteria:        "4",
+		EnvMaxResponseHeaders: "8",
+		EnvDeletedRetention:   "3600",
+	}))
+	if err != nil {
+		t.Fatalf("LoadServer() error = %v", err)
+	}
+	want := Server{
+		AdminAddr:    "127.0.0.1:9091",
+		MaxBodyBytes: 100000,
+		Limits:       mock.Limits{MaxDelayMs: 5000, MaxTTLSeconds: 600, MaxTemplateBytes: 100000, MaxCriteria: 4, MaxResponseHeaders: 8},
+		Retention:    time.Hour,
+	}
+	if got != want {
+		t.Fatalf("LoadServer() = %+v, want %+v", got, want)
+	}
+}
+
+// covers: admin-api/FR-002, admin-api/AC-007
+func TestLoadServer_NonPositiveOrNotANumber_FailsNamingVariable(t *testing.T) {
+	for _, name := range numericVars {
+		for _, v := range []string{"0", "-1", "abc", "1.5", " 5", "0x10", "99999999999999999999"} {
+			t.Run(name+"="+v, func(t *testing.T) {
+				_, err := LoadServer(env(map[string]string{name: v}))
+				if err == nil {
+					t.Fatal("LoadServer() succeeded")
+				}
+				if !strings.Contains(err.Error(), name) {
+					t.Fatalf("error %q does not name %s", err, name)
+				}
+				for _, other := range numericVars {
+					if other != name && strings.Contains(err.Error(), other) {
+						t.Errorf("error %q names %s too", err, other)
+					}
+				}
+			})
+		}
+	}
+}
+
+// covers: admin-api/FR-002, admin-api/AC-008
+func TestLoadServer_BodyLimitBelowTemplateLimit_FailsNamingBoth(t *testing.T) {
+	_, err := LoadServer(env(map[string]string{EnvAdminMaxBodyBytes: "32768", EnvMaxTemplateBytes: "65536"}))
+	if err == nil {
+		t.Fatal("LoadServer() succeeded")
+	}
+	for _, name := range []string{EnvAdminMaxBodyBytes, EnvMaxTemplateBytes} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not name %s", err, name)
+		}
+	}
+	_, err = LoadServer(env(map[string]string{EnvAdminMaxBodyBytes: "32768", EnvMaxTemplateBytes: "65536", EnvMaxCriteria: "0"}))
+	if err == nil || !strings.Contains(err.Error(), EnvMaxCriteria) || !strings.Contains(err.Error(), "must not be smaller than") {
+		t.Errorf("with another bad variable: error = %v, want both problems reported", err)
+	}
+	if _, err := LoadServer(env(map[string]string{EnvAdminMaxBodyBytes: "65536", EnvMaxTemplateBytes: "65536"})); err != nil {
+		t.Errorf("equal limits: error = %v, want nil", err)
+	}
+}
+
+// covers: admin-api/FR-002
+func TestLoadServer_SeveralProblems_AllReportedInOrder(t *testing.T) {
+	_, err := LoadServer(env(map[string]string{EnvMaxDelayMs: "0", EnvDeletedRetention: "x", EnvAdminAddr: "nope"}))
+	if err == nil {
+		t.Fatal("LoadServer() succeeded")
+	}
+	msg := err.Error()
+	a, d, r := strings.Index(msg, EnvAdminAddr), strings.Index(msg, EnvMaxDelayMs), strings.Index(msg, EnvDeletedRetention)
+	if a < 0 || d < 0 || r < 0 || !(a < d && d < r) {
+		t.Fatalf("error %q does not list the address, delay and retention problems in order", msg)
+	}
+}
+
+// covers: admin-api/FR-001
+func TestLoadServer_InvalidAddress_FailsNamingVariableWithoutValue(t *testing.T) {
+	for _, v := range []string{"localhost", "127.0.0.1:", "s3cr3t-looking-value", "127.0.0.1:65536", "127.0.0.1:99999", "127.0.0.1:-1", "127.0.0.1:http"} {
+		_, err := LoadServer(env(map[string]string{EnvAdminAddr: v}))
+		if err == nil || !strings.Contains(err.Error(), EnvAdminAddr) {
+			t.Fatalf("%q: error = %v, want one naming %s", v, err, EnvAdminAddr)
+		}
+		if strings.Contains(err.Error(), v) {
+			t.Errorf("error %q quotes the address value", err)
+		}
+	}
+	for _, v := range []string{"0.0.0.0:8081", "[::1]:8081", ":8081", "127.0.0.1:0", "127.0.0.1:65535"} {
+		if _, err := LoadServer(env(map[string]string{EnvAdminAddr: v})); err != nil {
+			t.Errorf("%q: error = %v, want nil", v, err)
+		}
+	}
+}
+
+// covers: admin-api/FR-002
+func TestLoadServer_LongNumericValue_QuotedTruncated(t *testing.T) {
+	long := strings.Repeat("9", 40) + "x"
+	_, err := LoadServer(env(map[string]string{EnvMaxCriteria: long}))
+	if err == nil || strings.Contains(err.Error(), long) || !strings.Contains(err.Error(), long[:maxQuotedValue]) {
+		t.Fatalf("error = %v, want the value quoted and cut to %d bytes", err, maxQuotedValue)
+	}
+}
+
+// covers: admin-api/FR-002
+func TestLoadServer_RetentionOverflowBoundary_LargestDurationOnly(t *testing.T) {
+	got, err := LoadServer(env(map[string]string{EnvDeletedRetention: "9223372036"}))
+	if err != nil || got.Retention != 9223372036*time.Second {
+		t.Fatalf("9223372036 s: retention %v, error %v; want accepted", got.Retention, err)
+	}
+	for _, v := range []string{"9223372037", "9223372036854775807"} {
+		_, err := LoadServer(env(map[string]string{EnvDeletedRetention: v}))
+		if err == nil || !strings.Contains(err.Error(), EnvDeletedRetention) {
+			t.Fatalf("%s s: error = %v, want one naming %s", v, err, EnvDeletedRetention)
+		}
+	}
+}
