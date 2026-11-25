@@ -4,7 +4,7 @@ title: Admin API
 status: draft
 version: 1
 functional_hash: "sha256:31df8dd0b66a19cc4436136f877e6af1ac2bab003680cf560c2077b3eb261237"
-technical_hash: "sha256:d4b365d6cda9d37e4bc22e913f9ed7e167ebebd5caec3cdb1c830c99a9a6451f"
+technical_hash: "sha256:11d03e8f7ee1ac049f701d03fda5db6be344efb92b97ae33b1c5b8025700b20b"
 ---
 
 # Admin API: Implementation Plan
