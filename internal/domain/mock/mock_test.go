@@ -385,3 +385,54 @@ func TestMock_WithLocked_SameState_ReturnsEqualMock(t *testing.T) {
 		t.Fatal("locking a locked mock changed it")
 	}
 }
+
+// covers: admin-api/FR-010, admin-api/FR-019
+func TestMock_IsActive_DeletedMock_IsNeverActive(t *testing.T) {
+	m := mustNew(t, validDefinition(), t0)
+	if !m.IsActive(t0) {
+		t.Fatalf("IsActive() = false before deletion, want true")
+	}
+
+	deleted := m.MarkDeleted("bob", t0, 24*time.Hour)
+	for _, now := range []time.Time{t0, t0.Add(time.Hour), t0.Add(48 * time.Hour)} {
+		if deleted.IsActive(now) {
+			t.Fatalf("IsActive(%v) = true for a deleted mock, want false", now)
+		}
+	}
+	if !deleted.Restored().IsActive(t0.Add(time.Hour)) {
+		t.Fatalf("IsActive() = false after Restored, want true")
+	}
+}
+
+// covers: admin-api/FR-019
+func TestCheckRegistration_DeletedMock_IsIgnoredAsDuplicateAndAmbiguity(t *testing.T) {
+	existing := mustNew(t, validDefinition(), t0).MarkDeleted("bob", t0, 24*time.Hour)
+
+	same, err := New(otherID, testOwner, validDefinition(), t0, testLimits)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if err := CheckRegistration(same, []*Mock{existing}, t0.Add(time.Minute)); err != nil {
+		t.Fatalf("CheckRegistration() against a deleted duplicate = %v, want nil", err)
+	}
+
+	ambiguousDef := validDefinition()
+	ambiguousDef.Headers = nil
+	ambiguousDef.Query = []Criterion{{Name: "page", Value: "1"}}
+	ambiguous, err := New(otherID, testOwner, ambiguousDef, t0, testLimits)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if err := CheckRegistration(ambiguous, []*Mock{existing.Restored()}, t0.Add(time.Minute)); !errors.Is(err, ErrMockAmbiguous) {
+		t.Fatalf("precondition: CheckRegistration() against the active mock = %v, want ErrMockAmbiguous", err)
+	}
+	if err := CheckRegistration(ambiguous, []*Mock{existing}, t0.Add(time.Minute)); err != nil {
+		t.Fatalf("CheckRegistration() against a deleted ambiguous mock = %v, want nil", err)
+	}
+
+	// Restoring the deleted mock is checked like a create: an active mock
+	// with the same signature now conflicts with it.
+	if err := CheckRegistration(existing.Restored(), []*Mock{same}, t0.Add(time.Minute)); !errors.Is(err, ErrMockAlreadyExists) {
+		t.Fatalf("CheckRegistration(restored) = %v, want ErrMockAlreadyExists", err)
+	}
+}

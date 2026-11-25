@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// covers: FR-013
+// covers: mock-domain/FR-013
 func TestValidationError_MultipleFields_ListsAllInOrderAndMatchesErrInvalidMock(t *testing.T) {
 	fields := []FieldError{
 		{Field: "namespace", Reason: "must be lowercase"},
@@ -38,14 +38,14 @@ func TestValidationError_MultipleFields_ListsAllInOrderAndMatchesErrInvalidMock(
 	}
 }
 
-// covers: FR-013
+// covers: mock-domain/FR-013
 func TestValidationError_NoFields_ReturnsNil(t *testing.T) {
 	if err := validationError(nil); err != nil {
 		t.Fatalf("validationError(nil) = %v, want nil", err)
 	}
 }
 
-// covers: FR-013
+// covers: mock-domain/FR-013
 func TestValidationError_Wrapped_StillMatchesErrInvalidMock(t *testing.T) {
 	err := fmt.Errorf("creating mock: %w", validationError([]FieldError{{Field: "method", Reason: "required"}}))
 	if !errors.Is(err, ErrInvalidMock) {
@@ -53,7 +53,7 @@ func TestValidationError_Wrapped_StillMatchesErrInvalidMock(t *testing.T) {
 	}
 }
 
-// covers: FR-006, FR-008
+// covers: mock-domain/FR-006, mock-domain/FR-008
 func TestConflictError_Kinds_UnwrapToKindAndExposeConflictingID(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -85,7 +85,7 @@ func TestConflictError_Kinds_UnwrapToKindAndExposeConflictingID(t *testing.T) {
 	}
 }
 
-// covers: FR-006, FR-008
+// covers: mock-domain/FR-006, mock-domain/FR-008
 func TestConflictError_NilKind_ErrorDoesNotPanic(t *testing.T) {
 	err := &ConflictError{ConflictingID: "0f8fad5b-d9cb-469f-a165-70867728950e"}
 	want := "mock conflict: conflicts with mock 0f8fad5b-d9cb-469f-a165-70867728950e"
@@ -94,5 +94,36 @@ func TestConflictError_NilKind_ErrorDoesNotPanic(t *testing.T) {
 	}
 	if errors.Is(err, ErrMockAlreadyExists) || errors.Is(err, ErrMockAmbiguous) {
 		t.Fatalf("a ConflictError with a nil Kind must not match a conflict sentinel")
+	}
+}
+
+// covers: admin-api/FR-008, admin-api/FR-015
+func TestNotFoundError_WrappedValidAndRawIDs_MatchesErrMockNotFoundAndNamesID(t *testing.T) {
+	tests := []struct {
+		name string
+		id   string
+	}{
+		{name: "valid id", id: "0f8fad5b-d9cb-469f-a165-70867728950e"},
+		{name: "raw value", id: "not-an-id"},
+		{name: "empty", id: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := fmt.Errorf("getting mock: %w", &NotFoundError{ID: tt.id})
+
+			if !errors.Is(err, ErrMockNotFound) {
+				t.Fatalf("errors.Is(err, ErrMockNotFound) = false, want true")
+			}
+			if errors.Is(err, ErrInvalidMock) || errors.Is(err, ErrMockAlreadyExists) {
+				t.Fatalf("a NotFoundError must not match other sentinels")
+			}
+			var nf *NotFoundError
+			if !errors.As(err, &nf) || nf.ID != tt.id {
+				t.Fatalf("errors.As ID = %v, want %q", nf, tt.id)
+			}
+			if want := "mock not found: " + tt.id; nf.Error() != want {
+				t.Fatalf("Error() = %q, want %q", nf.Error(), want)
+			}
+		})
 	}
 }

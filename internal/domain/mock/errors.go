@@ -21,6 +21,9 @@ var (
 	// ErrMockAmbiguous reports a registration that would let a single request
 	// match two mocks with equal precedence.
 	ErrMockAmbiguous = errors.New("mock is ambiguous")
+	// ErrMockNotFound reports an ID that does not name a mock in the state
+	// the operation needs (for example, an active mock for an update).
+	ErrMockNotFound = errors.New("mock not found")
 )
 
 // FieldError is one validation failure. Field is the name of the offending
@@ -92,4 +95,21 @@ func (e *ConflictError) Error() string {
 // errors.Is(err, ErrMockAmbiguous) work.
 func (e *ConflictError) Unwrap() error {
 	return e.Kind
+}
+
+// NotFoundError reports that no suitable mock exists for the requested ID. ID
+// is the raw value the caller supplied, which may not be a valid mock ID.
+// It matches ErrMockNotFound through errors.Is.
+type NotFoundError struct {
+	ID string
+}
+
+// Error implements error.
+func (e *NotFoundError) Error() string {
+	return ErrMockNotFound.Error() + ": " + e.ID
+}
+
+// Is reports whether target is ErrMockNotFound.
+func (e *NotFoundError) Is(target error) bool {
+	return target == ErrMockNotFound
 }

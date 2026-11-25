@@ -53,7 +53,7 @@ func assertDecision(t *testing.T, err, want error, m *mock.Mock) {
 	}
 }
 
-// covers: AC-019, AC-021, AC-022, AC-023, AC-025, AC-026, AC-027, AC-029, AC-030
+// covers: admin-auth/AC-019, admin-auth/AC-021, admin-auth/AC-022, admin-auth/AC-023, admin-auth/AC-025, admin-auth/AC-026, admin-auth/AC-027, admin-auth/AC-029, admin-auth/AC-030
 func TestAuthorize_CallerLockStateAndAction_Matrix(t *testing.T) {
 	allowed := error(nil)
 	tests := []struct {
@@ -102,7 +102,7 @@ func TestAuthorize_CallerLockStateAndAction_Matrix(t *testing.T) {
 	}
 }
 
-// covers: AC-024
+// covers: admin-auth/AC-024
 func TestAuthorize_OwnerNoLongerConfigured_OnlyAdminAllowed(t *testing.T) {
 	m := newMock(t, "0002", "departed-team", false)
 	for _, action := range []Action{ActionUpdate, ActionDelete, ActionLock, ActionUnlock} {
@@ -114,7 +114,7 @@ func TestAuthorize_OwnerNoLongerConfigured_OnlyAdminAllowed(t *testing.T) {
 	}
 }
 
-// covers: AC-027, AC-028, AC-030
+// covers: admin-auth/AC-027, admin-auth/AC-028, admin-auth/AC-030
 func TestAuthorize_LockLifecycle_UnlockThenChangeAllowed(t *testing.T) {
 	m := newMock(t, "0003", "bob", false)
 
@@ -148,12 +148,51 @@ func TestAuthorize_LockLifecycle_UnlockThenChangeAllowed(t *testing.T) {
 
 func TestAuthorize_UnknownActionOrNilMock_FailsClosed(t *testing.T) {
 	m := newMock(t, "0004", "bob", false)
-	for _, action := range []Action{0, ActionUnlock + 1} {
+	for _, action := range []Action{0, ActionRestore + 1} {
 		if err := Authorize(alice, action, m); !errors.Is(err, ErrForbidden) {
 			t.Fatalf("Authorize(admin, %d) = %v, want ErrForbidden", action, err)
 		}
 	}
 	if err := Authorize(alice, ActionRead, nil); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("Authorize(nil mock) = %v, want ErrForbidden", err)
+	}
+}
+
+// covers: admin-api/FR-018, admin-api/AC-071
+func TestAuthorize_Restore_OwnerAndAdminAllowedOtherEditorForbidden(t *testing.T) {
+	for _, locked := range []bool{false, true} {
+		m := newMock(t, "0005", "bob", locked).MarkDeleted("bob", time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC), 24*time.Hour)
+
+		assertDecision(t, Authorize(bob, ActionRestore, m), nil, m)
+		assertDecision(t, Authorize(alice, ActionRestore, m), nil, m)
+		assertDecision(t, Authorize(carol, ActionRestore, m), ErrForbidden, m)
+	}
+}
+
+// covers: admin-api/FR-018
+func TestAuthorize_RestoreOwnerNoLongerConfigured_OnlyAdminAllowed(t *testing.T) {
+	m := newMock(t, "0006", "departed-team", false).MarkDeleted("departed-team", time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC), 24*time.Hour)
+	assertDecision(t, Authorize(alice, ActionRestore, m), nil, m)
+	assertDecision(t, Authorize(bob, ActionRestore, m), ErrForbidden, m)
+}
+
+func TestAction_String_EveryActionAndUnknown(t *testing.T) {
+	tests := []struct {
+		action Action
+		want   string
+	}{
+		{ActionRead, "read"},
+		{ActionUpdate, "update"},
+		{ActionDelete, "delete"},
+		{ActionLock, "lock"},
+		{ActionUnlock, "unlock"},
+		{ActionRestore, "restore"},
+		{0, "unknown"},
+		{ActionRestore + 1, "unknown"},
+	}
+	for _, tt := range tests {
+		if got := tt.action.String(); got != tt.want {
+			t.Errorf("Action(%d).String() = %q, want %q", tt.action, got, tt.want)
+		}
 	}
 }

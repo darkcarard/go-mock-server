@@ -25,6 +25,12 @@ type Mock struct {
 	ttlSeconds int64     // 0 means no TTL
 	expiresAt  time.Time // zero means never
 	signature  Signature
+
+	// Logical deletion (see deletion.go). deletedAt is zero while the mock
+	// is not deleted.
+	deletedAt time.Time
+	deletedBy OwnerID
+	purgeAt   time.Time
 }
 
 // New validates def and creates a mock with the given server-assigned id and
@@ -55,6 +61,9 @@ func New(id ID, owner OwnerID, def Definition, now time.Time, lim Limits) (*Mock
 // the updated mock. The ID, owner, creation time and locked flag are kept;
 // the update time becomes now and the expiry is recomputed from now. m
 // itself is never modified.
+//
+// Replace is called only on active mocks: a deleted mock must be restored
+// before it can be updated. The result therefore never carries a deletion.
 func (m *Mock) Replace(def Definition, now time.Time, lim Limits) (*Mock, error) {
 	next, errs := build(def, now, lim)
 	if err := validationError(errs); err != nil {
@@ -135,9 +144,16 @@ func build(def Definition, now time.Time, lim Limits) (*Mock, []FieldError) {
 	return m, nil
 }
 
-// IsActive reports whether the mock has not expired at now. A mock is
-// expired from its expiry time onwards; a mock without TTL never expires.
+// IsActive reports whether the mock is neither deleted nor expired at now.
+// A mock is expired from its expiry time onwards; a mock without TTL never
+// expires. Registration checks and request matching consider only active
+// mocks, so deleted mocks never conflict with or answer anything.
 func (m *Mock) IsActive(now time.Time) bool {
+	return !m.IsDeleted() && m.notExpired(now)
+}
+
+// notExpired reports whether the mock's own TTL has not run out at now.
+func (m *Mock) notExpired(now time.Time) bool {
 	return m.expiresAt.IsZero() || now.Before(m.expiresAt)
 }
 

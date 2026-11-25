@@ -17,6 +17,8 @@ const (
 	ActionLock
 	// ActionUnlock clears a mock's locked flag.
 	ActionUnlock
+	// ActionRestore restores a logically deleted mock.
+	ActionRestore
 )
 
 // String returns the action name, for logs and error messages.
@@ -32,6 +34,8 @@ func (a Action) String() string {
 		return "lock"
 	case ActionUnlock:
 		return "unlock"
+	case ActionRestore:
+		return "restore"
 	default:
 		return "unknown"
 	}
@@ -47,7 +51,8 @@ func (a Action) String() string {
 //  3. Updating or deleting a locked mock is rejected as locked, for owners
 //     and admins alike (FR-009).
 //  4. Anything else is allowed; locking and unlocking ignore the current lock
-//     state, so they are idempotent (AC-030).
+//     state, so they are idempotent (AC-030), and restoring a deleted mock
+//     never checks the lock (admin-api ADR-002).
 //
 // An unknown action or a nil mock is forbidden, so that a programming error
 // fails closed.
@@ -58,7 +63,7 @@ func Authorize(who Identity, action Action, m *mock.Mock) error {
 	switch action {
 	case ActionRead:
 		return nil
-	case ActionUpdate, ActionDelete, ActionLock, ActionUnlock:
+	case ActionUpdate, ActionDelete, ActionLock, ActionUnlock, ActionRestore:
 	default:
 		return &DeniedError{Kind: ErrForbidden, MockID: m.ID()}
 	}
