@@ -44,7 +44,7 @@ Layers, each depending only on the ones before it:
 
 Request flow:
 
-`TCP → http.Server → securityHeaders → accessLog → httpadmin.RequireAuth → ServeMux → handler (decode, DTO → mock.Definition) → admin.Service (auth.Authorize, domain rules, write mutex) → ports.MockRepository → handler (mock → DTO, encode) | WriteError`
+`TCP → http.Server → securityHeaders → accessLog → httpadmin.RequireAuth → recordIdentity → ServeMux → handler (decode, DTO → mock.Definition) → admin.Service (auth.Authorize, domain rules, write mutex) → ports.MockRepository → handler (mock → DTO, encode) | WriteError`
 
 ## Components
 
@@ -271,7 +271,7 @@ Use case steps (writes hold `s.mu` from the first read to the save, ADR-003; eve
 | `errUnsupportedMediaType` | Body decoding | 415 | `unsupported_media_type` | |
 | `errRouteNotFound` | Router | 404 | `not_found` | |
 | `errMethodNotAllowed` | Router | 405 | `method_not_allowed` | `Allow` header |
-| anything else | any | 500 | `internal` | fixed body; the cause is logged at `ERROR` without request data |
+| anything else | any | 500 | `internal` | fixed body; the cause is logged at `ERROR` (`WARN` when the client went away) without request data |
 
 Decoding order in a handler: content type → body limit → JSON syntax and duplicate names → unknown members → type mismatches → DTO-to-definition mapping. Only then does the service run, so request-shape errors (`400`, `413`, `415`) come before authorization, and domain validation comes after it.
 
@@ -363,7 +363,7 @@ Unit tests use hand-written fakes: a fake `Clock`, a deterministic ID reader, an
 | AC-076 | unit | `internal/domain/mock/deletion_test.go`, `internal/application/admin/service_test.go` |
 | AC-077 | unit | `internal/domain/mock/deletion_test.go` |
 
-NFR-001 and NFR-002 are benchmarks in `internal/application/admin/service_bench_test.go` with 10,000 preloaded mocks; NFR-003 is a `b.RunParallel` benchmark in `internal/adapters/inbound/httpadmin/mocks_bench_test.go`. The integration suite also runs one full flow against the binary: create → get → lock → delete (`423`) → unlock → delete → list `deleted=true` → restore → bulk delete.
+NFR-001 and NFR-002 are benchmarks in `internal/adapters/outbound/storage/memory/service_bench_test.go` (external test package, so they measure the service over the real repository) with 10,000 preloaded mocks, reporting p99; NFR-003 is a benchmark in `internal/adapters/inbound/httpadmin/mocks_bench_test.go` that runs 50 concurrent clients through the full handler chain and reports requests per second. The integration suite also runs one full flow against the binary: create → get → lock → delete (`423`) → unlock → delete → list `deleted=true` → restore → bulk delete.
 
 ## Decisions
 
@@ -394,7 +394,7 @@ NFR-001 and NFR-002 are benchmarks in `internal/application/admin/service_bench_
 
 ### ADR-006: `ServeMux` method patterns with method-less fallbacks
 - **Context:** FR-004 requires JSON `404` and `405` bodies, `405` with `Allow`, and authentication before routing. `ServeMux` produces plain-text `404`/`405` on its own.
-- **Decision:** Register each route with its methods (`GET /admin/v1/mocks/{id}`) plus a method-less pattern for the same path that writes `405 method_not_allowed` with a fixed `Allow` value, and a `/` pattern that writes `404 not_found`. Method patterns are more specific and win. The chain is `securityHeaders → accessLog → RequireAuth → mux`.
+- **Decision:** Register each route with its methods (`GET /admin/v1/mocks/{id}`) plus a method-less pattern for the same path that writes `405 method_not_allowed` with a fixed `Allow` value, and a `/` pattern that writes `404 not_found`. Method patterns are more specific and win. The chain is `securityHeaders → accessLog → RequireAuth → recordIdentity → mux`; `recordIdentity` copies the authenticated identity into the access log record, which sits outside `RequireAuth`.
 - **Consequences:** Standard library routing with full control over error bodies; security headers reach every response, `401` included (AC-064). `ServeMux` path cleaning (`301` for `//x`) only happens after authentication.
 
 ### ADR-007: HMAC-signed keyset cursor
