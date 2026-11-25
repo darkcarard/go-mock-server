@@ -50,7 +50,7 @@ func errorFields(t *testing.T, err error) []string {
 	return fieldsOf(ve.Fields)
 }
 
-// covers: AC-001
+// covers: mock-domain/AC-001
 func TestNew_ValidDefinition_SetsIdentityAndDefaults(t *testing.T) {
 	m := mustNew(t, validDefinition(), t0)
 
@@ -71,7 +71,7 @@ func TestNew_ValidDefinition_SetsIdentityAndDefaults(t *testing.T) {
 	}
 }
 
-// covers: AC-002
+// covers: mock-domain/AC-002
 func TestNew_IdentityComesFromArguments_NotFromDefinition(t *testing.T) {
 	// Definition has no ID or owner field, so a request cannot carry them
 	// into the domain: the mock takes both from New's arguments.
@@ -93,7 +93,7 @@ func TestNew_IdentityComesFromArguments_NotFromDefinition(t *testing.T) {
 	}
 }
 
-// covers: FR-001
+// covers: mock-domain/FR-001
 func TestNew_MissingIdentity_RejectedOnIDAndOwner(t *testing.T) {
 	_, err := New("not-a-uuid", "", validDefinition(), t0, testLimits)
 	if got := errorFields(t, err); !reflect.DeepEqual(got, []string{"id", "owner_id"}) {
@@ -101,7 +101,7 @@ func TestNew_MissingIdentity_RejectedOnIDAndOwner(t *testing.T) {
 	}
 }
 
-// covers: AC-003, FR-014
+// covers: mock-domain/AC-003, mock-domain/FR-014
 func TestMock_Replace_KeepsIdentityAndReplacesDefinition(t *testing.T) {
 	original := mustNew(t, validDefinition(), t0)
 	locked := *original
@@ -135,7 +135,7 @@ func TestMock_Replace_KeepsIdentityAndReplacesDefinition(t *testing.T) {
 	}
 }
 
-// covers: FR-014
+// covers: mock-domain/FR-014
 func TestMock_Replace_InvalidDefinition_ReturnsErrorAndKeepsOriginal(t *testing.T) {
 	original := mustNew(t, validDefinition(), t0)
 	def := validDefinition()
@@ -153,7 +153,7 @@ func TestMock_Replace_InvalidDefinition_ReturnsErrorAndKeepsOriginal(t *testing.
 	}
 }
 
-// covers: AC-004
+// covers: mock-domain/AC-004
 func TestNew_NoNamespace_BelongsToDefault(t *testing.T) {
 	if got := mustNew(t, validDefinition(), t0).Namespace(); got != DefaultNamespace {
 		t.Fatalf("Namespace() = %q, want default", got)
@@ -166,7 +166,7 @@ func TestNew_NoNamespace_BelongsToDefault(t *testing.T) {
 	}
 }
 
-// covers: AC-039
+// covers: mock-domain/AC-039
 func TestMock_IsActive_TTLBoundary(t *testing.T) {
 	def := validDefinition()
 	def.TTLSeconds = i64(60)
@@ -186,7 +186,7 @@ func TestMock_IsActive_TTLBoundary(t *testing.T) {
 	}
 }
 
-// covers: AC-040
+// covers: mock-domain/AC-040
 func TestMock_IsActive_NoTTL_NeverExpires(t *testing.T) {
 	m := mustNew(t, validDefinition(), t0)
 	for _, now := range []time.Time{t0, t0.Add(24 * time.Hour), t0.AddDate(100, 0, 0)} {
@@ -202,7 +202,7 @@ func TestMock_IsActive_NoTTL_NeverExpires(t *testing.T) {
 	}
 }
 
-// covers: AC-041
+// covers: mock-domain/AC-041
 func TestMock_Replace_TTLResetOrRemoved(t *testing.T) {
 	def := validDefinition()
 	def.TTLSeconds = i64(60)
@@ -229,7 +229,7 @@ func TestMock_Replace_TTLResetOrRemoved(t *testing.T) {
 	}
 }
 
-// covers: AC-042
+// covers: mock-domain/AC-042
 func TestNew_InvalidTTL_RejectedOnTTLSeconds(t *testing.T) {
 	for _, ttl := range []int64{0, -1, testLimits.MaxTTLSeconds + 1} {
 		def := validDefinition()
@@ -245,7 +245,7 @@ func TestNew_InvalidTTL_RejectedOnTTLSeconds(t *testing.T) {
 	mustNew(t, def, t0)
 }
 
-// covers: AC-046
+// covers: mock-domain/AC-046
 func TestNew_InvalidNamespaceAndStatus_ReportsBoth(t *testing.T) {
 	def := validDefinition()
 	def.Namespace = strPtr("Suite_42")
@@ -260,7 +260,7 @@ func TestNew_InvalidNamespaceAndStatus_ReportsBoth(t *testing.T) {
 	}
 }
 
-// covers: FR-013
+// covers: mock-domain/FR-013
 func TestNew_EveryFieldInvalid_ReportsAllInFixedOrder(t *testing.T) {
 	def := Definition{
 		Namespace:  strPtr(""),
@@ -280,7 +280,7 @@ func TestNew_EveryFieldInvalid_ReportsAllInFixedOrder(t *testing.T) {
 	}
 }
 
-// covers: AC-049
+// covers: mock-domain/AC-049
 func TestMock_Replace_WithoutDelay_ClearsDelay(t *testing.T) {
 	def := validDefinition()
 	def.DelayMs = i64(250)
@@ -299,7 +299,7 @@ func TestMock_Replace_WithoutDelay_ClearsDelay(t *testing.T) {
 	}
 }
 
-// covers: FR-001
+// covers: mock-domain/FR-001
 func TestNew_InputMutatedAfterCreation_MockUnchanged(t *testing.T) {
 	def := validDefinition()
 	ns := "suite-a"
@@ -320,7 +320,7 @@ func TestNew_InputMutatedAfterCreation_MockUnchanged(t *testing.T) {
 	}
 }
 
-// covers: AC-027, AC-031
+// covers: admin-auth/AC-027, admin-auth/AC-031
 func TestMock_WithLocked_LockAndUnlock_ChangeOnlyTheFlag(t *testing.T) {
 	def := validDefinition()
 	def.TTLSeconds = i64(60)
@@ -372,7 +372,7 @@ func TestMock_WithLocked_LockAndUnlock_ChangeOnlyTheFlag(t *testing.T) {
 	}
 }
 
-// covers: AC-030
+// covers: admin-auth/AC-030
 func TestMock_WithLocked_SameState_ReturnsEqualMock(t *testing.T) {
 	unlocked := mustNew(t, validDefinition(), t0)
 	if again := unlocked.WithLocked(false); !reflect.DeepEqual(again, unlocked) {
