@@ -955,3 +955,174 @@ func TestRestoreMock_SaveFails_StaysDeleted(t *testing.T) {
 	}
 	f.assertUnchanged(t, m)
 }
+
+var carol = auth.Identity{ID: "carol", Role: auth.RoleEditor}
+
+// bulkNamespace creates, in namespace ns, an unlocked mock of bob, a locked
+// mock of bob and an unlocked mock of carol, in that order.
+func (f fixture) bulkNamespace(t *testing.T, ns string) (bobOpen, bobLocked, carolOpen *mock.Mock) {
+	t.Helper()
+	bobOpen = f.mustCreate(t, bob, def(ns, "/1"))
+	f.clock.Advance(time.Second)
+	bobLocked = f.put(t, f.mustCreate(t, bob, def(ns, "/2")).WithLocked(true))
+	f.clock.Advance(time.Second)
+	carolOpen = f.mustCreate(t, carol, def(ns, "/3"))
+	f.clock.Advance(time.Second)
+	return bobOpen, bobLocked, carolOpen
+}
+
+// covers: FR-014, AC-058
+func TestBulkDelete_EditorOwnNamespaceMix_DeletesOwnUnlockedAndReportsSkipped(t *testing.T) {
+	f := newFixture(t)
+	bobOpen, bobLocked, carolOpen := f.bulkNamespace(t, "team-a")
+	other := f.mustCreate(t, bob, def("team-b", "/1"))
+
+	res, err := f.svc.BulkDelete(context.Background(), bob, "team-a", nil)
+
+	if err != nil {
+		t.Fatalf("BulkDelete() error = %v", err)
+	}
+	assertIDs(t, res.Deleted, []mock.ID{bobOpen.ID()})
+	want := []auth.Skipped{{MockID: bobLocked.ID(), Reason: auth.SkipLocked}, {MockID: carolOpen.ID(), Reason: auth.SkipForbidden}}
+	if len(res.Skipped) != 2 || res.Skipped[0] != want[0] || res.Skipped[1] != want[1] {
+		t.Fatalf("Skipped = %v, want %v", res.Skipped, want)
+	}
+	if d, ok := f.stored(t, bobOpen.ID()).Deletion(); !ok || d.By != "bob" || !d.PurgeAt.Equal(d.At.Add(testRetention)) {
+		t.Errorf("Deletion() = %+v, %v; want deleted by bob with the configured retention", d, ok)
+	}
+	f.assertUnchanged(t, bobLocked)
+	f.assertUnchanged(t, carolOpen)
+	f.assertUnchanged(t, other)
+}
+
+// covers: FR-014, AC-059
+func TestBulkDelete_AdminWithOwnerFilter_DeletesOnlyThatOwner(t *testing.T) {
+	f := newFixture(t)
+	bobOpen, bobLocked, carolOpen := f.bulkNamespace(t, "team-a")
+
+	res, err := f.svc.BulkDelete(context.Background(), root, "team-a", strp("carol"))
+
+	if err != nil {
+		t.Fatalf("BulkDelete() error = %v", err)
+	}
+	assertIDs(t, res.Deleted, []mock.ID{carolOpen.ID()})
+	if res.Skipped == nil || len(res.Skipped) != 0 {
+		t.Fatalf("Skipped = %#v, want an empty non-nil slice", res.Skipped)
+	}
+	f.assertUnchanged(t, bobOpen)
+	f.assertUnchanged(t, bobLocked)
+}
+
+// covers: FR-014, AC-060
+func TestBulkDelete_EmptyOrAllSkipped_NonNilEmptySlices(t *testing.T) {
+	t.Run("empty namespace", func(t *testing.T) {
+		f := newFixture(t)
+		res, err := f.svc.BulkDelete(context.Background(), bob, "empty", nil)
+		if err != nil {
+			t.Fatalf("BulkDelete() error = %v", err)
+		}
+		if res.Deleted == nil || res.Skipped == nil || len(res.Deleted)+len(res.Skipped) != 0 {
+			t.Fatalf("result = %#v, want two empty non-nil slices", res)
+		}
+		if f.repo.saveCount() != 0 {
+			t.Error("an empty bulk delete saved something")
+		}
+	})
+	t.Run("every mock skipped", func(t *testing.T) {
+		f := newFixture(t)
+		f.bulkNamespace(t, "team-a")
+		res, err := f.svc.BulkDelete(context.Background(), alice, "team-a", nil)
+		if err != nil {
+			t.Fatalf("BulkDelete() error = %v", err)
+		}
+		if res.Deleted == nil || len(res.Deleted) != 0 || len(res.Skipped) != 3 {
+			t.Fatalf("result = %#v, want no deletions and three skipped", res)
+		}
+	})
+}
+
+// covers: FR-014, AC-061
+func TestBulkDelete_MissingOrInvalidParams_QueryErrorAndNothingDeleted(t *testing.T) {
+	tests := []struct {
+		name      string
+		namespace string
+		owner     *string
+		param     string
+	}{
+		{"missing namespace", "", nil, "namespace"},
+		{"invalid namespace", "Team_A", nil, "namespace"},
+		{"invalid owner", "team-a", strp("b ob"), "owner"},
+		{"empty owner", "team-a", strp(""), "owner"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.bulkNamespace(t, "team-a")
+			saves := f.repo.saveCallCount()
+
+			_, err := f.svc.BulkDelete(context.Background(), root, tt.namespace, tt.owner)
+
+			assertQueryError(t, err, tt.param)
+			if f.repo.saveCallCount() != saves || f.activeCount(t) != 3 {
+				t.Error("a rejected bulk delete changed the repository")
+			}
+		})
+	}
+}
+
+// covers: FR-014, AC-069
+func TestBulkDelete_AlreadyDeletedMock_IgnoredAndAllThreeListedAsDeleted(t *testing.T) {
+	f := newFixture(t)
+	gone := f.mustCreate(t, bob, def("team-a", "/gone"))
+	if err := f.svc.DeleteMock(context.Background(), bob, string(gone.ID())); err != nil {
+		t.Fatal(err)
+	}
+	f.clock.Advance(time.Second)
+	a := f.mustCreate(t, bob, def("team-a", "/a"))
+	f.clock.Advance(time.Second)
+	b := f.mustCreate(t, bob, def("team-a", "/b"))
+
+	res, err := f.svc.BulkDelete(context.Background(), bob, "team-a", nil)
+
+	if err != nil {
+		t.Fatalf("BulkDelete() error = %v", err)
+	}
+	assertIDs(t, res.Deleted, []mock.ID{a.ID(), b.ID()})
+	if len(res.Skipped) != 0 {
+		t.Errorf("Skipped = %v, want none", res.Skipped)
+	}
+	listed := f.list(t, ListRequest{Namespace: strp("team-a"), Deleted: strp("true")})
+	assertIDs(t, idsOf(listed.Mocks), []mock.ID{gone.ID(), a.ID(), b.ID()})
+}
+
+// covers: FR-014, FR-017, AC-066
+func TestBulkDelete_SaveFails_NothingDeleted(t *testing.T) {
+	f := newFixture(t)
+	f.createN(t, bob, "team-a", 3)
+	f.repo.setFailSave(true)
+
+	_, err := f.svc.BulkDelete(context.Background(), bob, "team-a", nil)
+
+	if !errors.Is(err, errSaveFailed) {
+		t.Fatalf("error = %v, want the storage failure", err)
+	}
+	if n := f.activeCount(t); n != 3 {
+		t.Errorf("%d active mocks after a failed bulk delete, want 3", n)
+	}
+}
+
+// covers: FR-014, FR-017
+func TestBulkDelete_ManyDeletable_OneSave(t *testing.T) {
+	f := newFixture(t)
+	f.createN(t, bob, "team-a", 5)
+	saves := f.repo.saveCallCount()
+
+	res, err := f.svc.BulkDelete(context.Background(), bob, "team-a", nil)
+
+	if err != nil || len(res.Deleted) != 5 {
+		t.Fatalf("BulkDelete() = %d deleted, error %v; want 5", len(res.Deleted), err)
+	}
+	if got := f.repo.saveCallCount() - saves; got != 1 {
+		t.Errorf("Save called %d times, want once", got)
+	}
+}

@@ -240,3 +240,62 @@ func (s *Service) RestoreMock(ctx context.Context, who auth.Identity, id string)
 	}
 	return restored, nil
 }
+
+// BulkResult reports a bulk deletion. Both slices are non-nil.
+type BulkResult struct {
+	// Deleted are the IDs of the mocks deleted, in listing order.
+	Deleted []mock.ID
+	// Skipped are the mocks left in place, with the reason.
+	Skipped []auth.Skipped
+}
+
+// BulkDelete logically deletes every active mock of the namespace, optionally
+// only those of owner, that who may delete under the bulk deletion policy,
+// in one all-or-nothing save. Mocks that are locked or that who may not
+// delete are reported as skipped; mocks already deleted are ignored. A
+// missing or invalid namespace, or an invalid owner, fails with a
+// *QueryError and deletes nothing.
+func (s *Service) BulkDelete(ctx context.Context, who auth.Identity, namespace string, owner *string) (BulkResult, error) {
+	if namespace == "" {
+		return BulkResult{}, &QueryError{Param: "namespace", Reason: "is required"}
+	}
+	ns, ferr := mock.ParseNamespace(&namespace)
+	if ferr != nil {
+		return BulkResult{}, &QueryError{Param: "namespace", Reason: ferr.Reason}
+	}
+	q := ports.ListQuery{Namespace: &ns}
+	if owner != nil {
+		o, err := parseOwnerParam(*owner)
+		if err != nil {
+			return BulkResult{}, err
+		}
+		q.Owner = &o
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	now := s.clock.Now()
+	q.Now = now
+	selected, err := s.repo.List(ctx, q)
+	if err != nil {
+		return BulkResult{}, fmt.Errorf("bulk deleting mocks: %w", err)
+	}
+	deletable, skipped := auth.PartitionDeletion(who, selected)
+
+	result := BulkResult{Deleted: make([]mock.ID, 0, len(deletable)), Skipped: skipped}
+	if result.Skipped == nil {
+		result.Skipped = []auth.Skipped{}
+	}
+	marked := make([]*mock.Mock, len(deletable))
+	for i, m := range deletable {
+		marked[i] = m.MarkDeleted(who.OwnerID(), now, s.cfg.Retention)
+		result.Deleted = append(result.Deleted, m.ID())
+	}
+	if len(marked) > 0 {
+		if err := s.save(ctx, "bulk deleting mocks", marked...); err != nil {
+			return BulkResult{}, err
+		}
+	}
+	return result, nil
+}
