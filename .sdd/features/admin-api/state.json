@@ -4,7 +4,7 @@
   "description": "REST Admin API to create, read, update, delete, lock, list and bulk-delete mocks, applying the admin-auth policy.",
   "created_at": "2026-11-25T16:42:05.233610773Z",
   "created_by": "agent claude-code",
-  "phase": "technical-approved",
+  "phase": "plan-approved",
   "approvals": {
     "functional": {
       "hash": "sha256:31df8dd0b66a19cc4436136f877e6af1ac2bab003680cf560c2077b3eb261237",
@@ -113,6 +113,15 @@
         "NFR-003"
       ]
     },
+    "plan": {
+      "hash": "sha256:3ccff85e91b30ef60953687190d539a0452a6dd43afc19b251f9819ddda82917",
+      "source_hashes": {
+        "functional": "sha256:31df8dd0b66a19cc4436136f877e6af1ac2bab003680cf560c2077b3eb261237",
+        "technical": "sha256:d4b365d6cda9d37e4bc22e913f9ed7e167ebebd5caec3cdb1c830c99a9a6451f"
+      },
+      "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
+      "at": "2026-11-25T18:37:14.837543446Z"
+    },
     "technical": {
       "hash": "sha256:d4b365d6cda9d37e4bc22e913f9ed7e167ebebd5caec3cdb1c830c99a9a6451f",
       "source_hashes": {
@@ -135,5 +144,5 @@
     }
   },
   "current": {},
-  "updated_at": "2026-11-25T17:41:16.219708249Z"
+  "updated_at": "2026-11-25T18:37:14.842919052Z"
 }
