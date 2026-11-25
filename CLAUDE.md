@@ -41,9 +41,10 @@ internal/
     mock/                    # MockDefinition, MatchRules, ResponseSpec, Signature, lock policy
     auth/                    # Identity, Role, ownership rules
   application/               # use cases (driving ports) and orchestration
-    admin/                   # CreateMock, UpdateMock, DeleteMock, ListMocks, LockMock
+    admin/                   # Admin use cases: create, get, update, delete, lock, restore, list, bulk delete
     engine/                  # ResolveMock, RenderResponse, ApplyDelay
   ports/                     # driven ports: MockRepository, MockIndex, TemplateRenderer, Clock
+  config/                    # environment configuration: API keys, listener, limits, retention
   adapters/
     inbound/
       httpadmin/             # Admin REST handlers, auth middleware, DTOs
@@ -51,8 +52,10 @@ internal/
       graphql/               # Phase 3
       grpc/                  # Phase 3
     outbound/
+      storage/memory/        # volatile in-memory repository (until embedded-storage)
       storage/embedded/      # embedded KV repository (local mode)
       storage/mongo/         # MongoDB repository (shared / CI mode)
+      clock/                 # system Clock
       index/                 # in-memory radix-tree index
 specs/                       # Quipu specs (managed by sdd)
 .sdd/                        # Quipu state, templates, profiles
