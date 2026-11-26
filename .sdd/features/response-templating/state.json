@@ -4,7 +4,7 @@
   "description": "Placeholder substitution of path, query and header values into mock response bodies, with explicit type filters.",
   "created_at": "2026-11-26T14:52:28.079845876Z",
   "created_by": "agent claude-code",
-  "phase": "plan-drafting",
+  "phase": "implemented",
   "approvals": {
     "functional": {
       "hash": "sha256:8e1c0eb2317971b4addaf8b3d242847dcc20b4a5f17591aab1d78fc4c573aff3",
@@ -58,13 +58,13 @@
       ]
     },
     "plan": {
-      "hash": "sha256:6a882d1011f14e7d9947942742b54dcd654d33a8b30d87cb22b14b769abe1536",
+      "hash": "sha256:ee01df902c755dfc85517918ec80cb56014e8ee5c2320e7e58521bc6dc2a5fc6",
       "source_hashes": {
-        "functional": "sha256:dfa7fcce35e4ca62f8051a2c960ac29a7c2412961a85c2d9818cc5a70dcf484a",
-        "technical": "sha256:21af14fb6084ea735cf86c82751e66cfc40a4e63fdafca2af233f79326e66450"
+        "functional": "sha256:8e1c0eb2317971b4addaf8b3d242847dcc20b4a5f17591aab1d78fc4c573aff3",
+        "technical": "sha256:0a0fde12241f082d3381fe2646e61ef9d717fecdd7fdfef186a14d6a54bad1bc"
       },
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
-      "at": "2026-11-26T15:09:49.409057701Z"
+      "at": "2026-11-26T16:23:12.639367156Z"
     },
     "technical": {
       "hash": "sha256:0a0fde12241f082d3381fe2646e61ef9d717fecdd7fdfef186a14d6a54bad1bc",
@@ -214,5 +214,5 @@
   "worktree": ".sdd/worktrees/response-templating",
   "branch": "sdd/response-templating",
   "checkpoint_sha": "96ac85b9472ace0b8143bfd5f0a14b8436384373",
-  "updated_at": "2026-11-26T16:22:31.150649653Z"
+  "updated_at": "2026-11-26T16:23:12.646268401Z"
 }
