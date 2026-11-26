@@ -186,3 +186,5 @@
 | 180 | 2026-11-26T14:49:40Z | user:1944688+darkcarard@users.noreply.github.com | implemented | feature.validate | started |  |  |
 | 181 | 2026-11-26T14:49:40Z | user:1944688+darkcarard@users.noreply.github.com | implemented | feature.validate | completed (#180) |  | PASSED: integration passed, 0 errors, 0 warnings |
 | 182 | 2026-11-26T14:50:40Z | user:1944688+darkcarard@users.noreply.github.com | implementing | worktree.clean | info |  | removed .sdd/worktrees/admin-api |
+| 183 | 2026-11-26T16:49:45Z | user:1944688+darkcarard@users.noreply.github.com | validated | spec.approve | started | technical |  |
+| 184 | 2026-11-26T16:49:45Z | user:1944688+darkcarard@users.noreply.github.com | validated | spec.approve | completed (#183) | technical, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010 | technical.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> (erratum of a merged feature); plan.md restamped and kept approved |

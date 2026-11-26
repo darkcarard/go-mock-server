@@ -147,7 +147,7 @@ Payload (60 bytes): `CreatedAt` as Unix nanoseconds (8 bytes, big-endian), `ID` 
 | `MOCKSERVER_MAX_RESPONSE_HEADERS` | `32` | `Limits.MaxResponseHeaders` |
 | `MOCKSERVER_DELETED_RETENTION_SECONDS` | `86400` | `Server.Retention` |
 
-An empty value counts as unset. Numeric values are parsed with `strconv.ParseInt(v, 10, 64)` and must be > 0. `MaxBodyBytes < MaxTemplateBytes` is an error naming both variables. Errors name the variable but quote its value only for numeric settings; the API key variables keep their own loader (`admin-auth` ADR-001).
+An empty value counts as unset. Numeric values are parsed with `strconv.ParseInt(v, 10, 64)` and must be > 0. `MaxBodyBytes < MaxTemplateBytes` is an error naming both variables. Errors name the variable but quote its value only for numeric settings; the API key variables keep their own loader (admin-auth/ADR-001).
 
 ## Interfaces / APIs
 
