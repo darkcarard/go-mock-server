@@ -10,7 +10,7 @@ import (
 
 var numericVars = []string{
 	EnvAdminMaxBodyBytes, EnvMaxDelayMs, EnvMaxTTLSeconds, EnvMaxTemplateBytes,
-	EnvMaxCriteria, EnvMaxResponseHeaders, EnvDeletedRetention,
+	EnvMaxCriteria, EnvMaxResponseHeaders, EnvDeletedRetention, EnvMaxRenderedBytes,
 }
 
 // covers: admin-api/FR-001, admin-api/FR-002, admin-api/AC-001, admin-api/AC-005
@@ -18,7 +18,7 @@ func TestLoadServer_NothingSet_Defaults(t *testing.T) {
 	for name, vars := range map[string]map[string]string{
 		"unset": nil,
 		"empty": {EnvAdminAddr: "", EnvAdminMaxBodyBytes: "", EnvMaxDelayMs: "", EnvMaxTTLSeconds: "", EnvMaxTemplateBytes: "",
-			EnvMaxCriteria: "", EnvMaxResponseHeaders: "", EnvDeletedRetention: ""},
+			EnvMaxCriteria: "", EnvMaxResponseHeaders: "", EnvDeletedRetention: "", EnvMaxRenderedBytes: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := LoadServer(env(vars))
@@ -30,6 +30,8 @@ func TestLoadServer_NothingSet_Defaults(t *testing.T) {
 				MaxBodyBytes: 262144,
 				Limits:       mock.Limits{MaxDelayMs: 30000, MaxTTLSeconds: 86400, MaxTemplateBytes: 65536, MaxCriteria: 16, MaxResponseHeaders: 32},
 				Retention:    24 * time.Hour,
+
+				MaxRenderedBytes: 1048576,
 			}
 			if got != want {
 				t.Fatalf("LoadServer() = %+v, want %+v", got, want)
@@ -49,6 +51,7 @@ func TestLoadServer_EverythingSet_Applied(t *testing.T) {
 		EnvMaxCriteria:        "4",
 		EnvMaxResponseHeaders: "8",
 		EnvDeletedRetention:   "3600",
+		EnvMaxRenderedBytes:   "200000",
 	}))
 	if err != nil {
 		t.Fatalf("LoadServer() error = %v", err)
@@ -58,6 +61,8 @@ func TestLoadServer_EverythingSet_Applied(t *testing.T) {
 		MaxBodyBytes: 100000,
 		Limits:       mock.Limits{MaxDelayMs: 5000, MaxTTLSeconds: 600, MaxTemplateBytes: 100000, MaxCriteria: 4, MaxResponseHeaders: 8},
 		Retention:    time.Hour,
+
+		MaxRenderedBytes: 200000,
 	}
 	if got != want {
 		t.Fatalf("LoadServer() = %+v, want %+v", got, want)
@@ -156,6 +161,61 @@ func TestLoadServer_RetentionOverflowBoundary_LargestDurationOnly(t *testing.T) 
 		_, err := LoadServer(env(map[string]string{EnvDeletedRetention: v}))
 		if err == nil || !strings.Contains(err.Error(), EnvDeletedRetention) {
 			t.Fatalf("%s s: error = %v, want one naming %s", v, err, EnvDeletedRetention)
+		}
+	}
+}
+
+// covers: FR-011
+func TestLoadServer_MaxRenderedBytes_BelowTemplateLimit_FailsNamingBoth(t *testing.T) {
+	_, err := LoadServer(env(map[string]string{EnvMaxRenderedBytes: "1000", EnvMaxTemplateBytes: "2000", EnvAdminMaxBodyBytes: "4000"}))
+	if err == nil {
+		t.Fatal("LoadServer() succeeded, want an error")
+	}
+	want := "MOCKSERVER_MAX_RENDERED_BYTES (1000) must not be smaller than MOCKSERVER_MAX_TEMPLATE_BYTES (2000)"
+	if !strings.Contains(err.Error(), want) {
+		t.Fatalf("error = %q, want it to contain %q", err, want)
+	}
+}
+
+// covers: FR-011
+func TestLoadServer_MaxRenderedBytes_EqualToTemplateLimit_Accepted(t *testing.T) {
+	got, err := LoadServer(env(map[string]string{EnvMaxRenderedBytes: "65536"}))
+	if err != nil || got.MaxRenderedBytes != 65536 {
+		t.Fatalf("LoadServer() = %d, %v", got.MaxRenderedBytes, err)
+	}
+}
+
+// covers: FR-011
+func TestLoadServer_MaxRenderedBytes_NotPositive_FailsNamingVariable(t *testing.T) {
+	for _, v := range []string{"0", "-1", "abc", "1.5"} {
+		t.Run(v, func(t *testing.T) {
+			_, err := LoadServer(env(map[string]string{EnvMaxRenderedBytes: v}))
+			if err == nil || !strings.Contains(err.Error(), EnvMaxRenderedBytes) {
+				t.Fatalf("error = %v, want it to name %s", err, EnvMaxRenderedBytes)
+			}
+		})
+	}
+}
+
+// covers: FR-011
+func TestLoadServer_MaxRenderedBytes_BelowTemplateLimit_ReportedWithOtherProblems(t *testing.T) {
+	_, err := LoadServer(env(map[string]string{
+		EnvMaxDelayMs:        "0",
+		EnvMaxTemplateBytes:  "2000",
+		EnvAdminMaxBodyBytes: "1000",
+		EnvMaxRenderedBytes:  "1000",
+	}))
+	if err == nil {
+		t.Fatal("LoadServer() succeeded, want an error")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		EnvMaxDelayMs,
+		"MOCKSERVER_ADMIN_MAX_BODY_BYTES (1000) must not be smaller than MOCKSERVER_MAX_TEMPLATE_BYTES (2000)",
+		"MOCKSERVER_MAX_RENDERED_BYTES (1000) must not be smaller than MOCKSERVER_MAX_TEMPLATE_BYTES (2000)",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("error = %q, want it to contain %q", msg, want)
 		}
 	}
 }

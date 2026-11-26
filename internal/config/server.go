@@ -21,6 +21,9 @@ const (
 	EnvMaxCriteria        = "MOCKSERVER_MAX_CRITERIA"
 	EnvMaxResponseHeaders = "MOCKSERVER_MAX_RESPONSE_HEADERS"
 	EnvDeletedRetention   = "MOCKSERVER_DELETED_RETENTION_SECONDS"
+	// EnvMaxRenderedBytes caps a rendered response (response-templating
+	// FR-011).
+	EnvMaxRenderedBytes = "MOCKSERVER_MAX_RENDERED_BYTES"
 )
 
 // Defaults of the server configuration (FR-001, FR-002).
@@ -33,6 +36,7 @@ const (
 	DefaultMaxCriteria        = 16
 	DefaultMaxResponseHeaders = 32
 	DefaultRetentionSeconds   = 86400
+	DefaultMaxRenderedBytes   = 1048576
 )
 
 // maxQuotedValue caps how much of a rejected numeric value an error quotes.
@@ -48,12 +52,17 @@ type Server struct {
 	Limits mock.Limits
 	// Retention is how long a deleted mock stays restorable.
 	Retention time.Duration
+	// MaxRenderedBytes caps the rendered body plus the rendered response
+	// header values of one Data Plane response (response-templating
+	// FR-011, ADR-005).
+	MaxRenderedBytes int
 }
 
 // LoadServer reads the MOCKSERVER_* server variables through lookupEnv
 // (typically os.LookupEnv). An unset or empty variable takes its default.
 // Every numeric value must be a positive base-10 integer that fits its
-// field, and the body limit must not be smaller than the template limit.
+// field; the body limit and the rendered-size limit must not be smaller than
+// the template limit.
 // All problems are reported together, each naming its variable; numeric
 // values are quoted (at most 32 bytes), the address is not.
 func LoadServer(lookupEnv func(string) (string, bool)) (Server, error) {
@@ -68,13 +77,22 @@ func LoadServer(lookupEnv func(string) (string, bool)) (Server, error) {
 			MaxCriteria:        int(l.positive(EnvMaxCriteria, DefaultMaxCriteria, math.MaxInt)),
 			MaxResponseHeaders: int(l.positive(EnvMaxResponseHeaders, DefaultMaxResponseHeaders, math.MaxInt)),
 		},
-		Retention: time.Duration(l.positive(EnvDeletedRetention, DefaultRetentionSeconds, math.MaxInt64/int64(time.Second))) * time.Second,
+		Retention:        time.Duration(l.positive(EnvDeletedRetention, DefaultRetentionSeconds, math.MaxInt64/int64(time.Second))) * time.Second,
+		MaxRenderedBytes: int(l.positive(EnvMaxRenderedBytes, DefaultMaxRenderedBytes, math.MaxInt)),
 	}
 	// Compared whenever both values are valid (0 marks a failed value), so
 	// this problem is reported together with any other.
 	if cfg.MaxBodyBytes > 0 && cfg.Limits.MaxTemplateBytes > 0 && cfg.MaxBodyBytes < int64(cfg.Limits.MaxTemplateBytes) {
 		l.errs = append(l.errs, fmt.Errorf("%s (%d) must not be smaller than %s (%d)",
 			EnvAdminMaxBodyBytes, cfg.MaxBodyBytes, EnvMaxTemplateBytes, cfg.Limits.MaxTemplateBytes))
+	}
+	// A smaller rendered-size limit would reject a body at the template
+	// limit outright (ADR-005). Equal limits are accepted, but they do not
+	// guarantee that such a body renders: response header values share the
+	// same budget.
+	if cfg.MaxRenderedBytes > 0 && cfg.Limits.MaxTemplateBytes > 0 && cfg.MaxRenderedBytes < cfg.Limits.MaxTemplateBytes {
+		l.errs = append(l.errs, fmt.Errorf("%s (%d) must not be smaller than %s (%d)",
+			EnvMaxRenderedBytes, cfg.MaxRenderedBytes, EnvMaxTemplateBytes, cfg.Limits.MaxTemplateBytes))
 	}
 	if err := errors.Join(l.errs...); err != nil {
 		return Server{}, fmt.Errorf("server configuration: %w", err)
