@@ -4,9 +4,9 @@ Deferred decisions and follow-ups found while building features. They are not re
 
 ## For `mock-engine`
 
-1. **Header adapter contract.** `RequestAttributes.FirstHeader` expects a name that is already lower-cased, and `Criteria.Satisfied` compares values verbatim, with no whitespace trimming. Write this contract into the Data Plane HTTP adapter spec.
-2. **No-copy body accessor.** `Response.Body()` returns a copy on every call (mock-domain ADR-003). On the hot path that copies up to `MaxTemplateBytes` per request. Decide on a no-copy accessor, for example storing the body internally as a string.
-3. **Deleted mocks never match.** `admin-api` deletes logically (admin-api FR-010, FR-020). The Data Plane must treat a deleted mock, within or after its retention period, exactly like an absent one (admin-api constraints).
+1. **Header adapter contract.** `RequestAttributes.FirstHeader` and `template.Values.FirstHeader` expect a name that is already lower-cased, and `Criteria.Satisfied` and template rendering use values verbatim, with no whitespace trimming. Write this contract into the Data Plane HTTP adapter spec.
+2. **Deleted mocks never match.** `admin-api` deletes logically (admin-api FR-010, FR-020). The Data Plane must treat a deleted mock, within or after its retention period, exactly like an absent one (admin-api constraints).
+3. **Render failures and the rendered-size limit.** Decide the HTTP status and error body for a `template.RenderError` (`errors.Is(err, template.ErrRenderFailed)`), and pass `config.Server.MaxRenderedBytes` to `mock.Response.Render` (response-templating FR-007, FR-011). Serve `Template.Static()` without copying when the body has no placeholders.
 
 ## For `embedded-storage`
 
