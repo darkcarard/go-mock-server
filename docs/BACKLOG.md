@@ -6,7 +6,8 @@ Deferred decisions and follow-ups found while building features. They are not re
 
 1. **Header adapter contract.** `RequestAttributes.FirstHeader` and `template.Values.FirstHeader` expect a name that is already lower-cased, and `Criteria.Satisfied` and template rendering use values verbatim, with no whitespace trimming. Write this contract into the Data Plane HTTP adapter spec.
 2. **Deleted mocks never match.** `admin-api` deletes logically (admin-api FR-010, FR-020). The Data Plane must treat a deleted mock, within or after its retention period, exactly like an absent one (admin-api constraints).
-3. **Render failures and the rendered-size limit.** Decide the HTTP status and error body for a `template.RenderError` (`errors.Is(err, template.ErrRenderFailed)`), and pass `config.Server.MaxRenderedBytes` to `mock.Response.Render` (response-templating FR-007, FR-011). Serve `Template.Static()` without copying when the body has no placeholders.
+3. **Render failures and the rendered-size limit.** Decide the HTTP status and error body for a `template.RenderError` (`errors.Is(err, template.ErrRenderFailed)`), and pass `config.Server.MaxRenderedBytes` to `mock.Response.Render` (response-templating FR-007, FR-011). Serve `mock.Response.StaticBody()` without copying when the body has no placeholders (response-templating NFR-002), and take the `Content-Type` from `Rendered.Headers`, not from `Response.ContentType()`, which keeps the declared value and may hold placeholders.
+4. **First value of a repeated parameter.** response-templating AC-004 (and mock-domain AC-016) expect the first value of a repeated query parameter or header. Only the Data Plane `Values` adapter can show it: test `?tag=a&tag=b` rendering `a`, and the same for a repeated header, against the real adapter.
 
 ## For `embedded-storage`
 
