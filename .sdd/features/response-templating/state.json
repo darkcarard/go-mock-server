@@ -4,12 +4,12 @@
   "description": "Placeholder substitution of path, query and header values into mock response bodies, with explicit type filters.",
   "created_at": "2026-11-26T14:52:28.079845876Z",
   "created_by": "agent claude-code",
-  "phase": "plan-approved",
+  "phase": "technical-drafting",
   "approvals": {
     "functional": {
-      "hash": "sha256:dfa7fcce35e4ca62f8051a2c960ac29a7c2412961a85c2d9818cc5a70dcf484a",
+      "hash": "sha256:8e1c0eb2317971b4addaf8b3d242847dcc20b4a5f17591aab1d78fc4c573aff3",
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
-      "at": "2026-11-26T15:03:14.77869525Z",
+      "at": "2026-11-26T16:22:21.076286488Z",
       "ids": [
         "FR-001",
         "AC-001",
@@ -83,6 +83,136 @@
       ]
     }
   },
+  "groups": [
+    {
+      "id": "G1",
+      "status": "approved",
+      "base_sha": "33d040553ff4a9adf6016d37eb6a103ea75a1859",
+      "commit_sha": "cc4ebc8a22579a4e78f8c3a16f73a88dc6d5d2ae",
+      "tasks": [
+        {
+          "id": "T1.1",
+          "status": "done",
+          "checkpoint_sha": "d4949b3ec1bb105550ed272461a677c65ab4a55e",
+          "summary": "template package types (Source, Filter, Template, Values, Problem) and parsePlaceholder with per-source name rules"
+        },
+        {
+          "id": "T1.2",
+          "status": "done",
+          "checkpoint_sha": "faac9d1bdc29199d133ff1bacc7849d7a0213df7",
+          "summary": "RenderError/ErrRenderFailed and strict int/float/bool conversions (JSON number grammar, int64 range, no leading +)"
+        },
+        {
+          "id": "T1.3",
+          "status": "done",
+          "checkpoint_sha": "59e258607b0783eceab82c1f9b2a21acd97faa32",
+          "summary": "appendJSONString with encoding/json-compatible escaping (U+2028/2029, invalid UTF-8 to �), 10,000 seeded values and fuzz test"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 280ms]\nlint:       passed  [go vet ./..., 74ms]\ntest:       passed  [go test -race ./..., 67ms]\n"
+    },
+    {
+      "id": "G2",
+      "status": "approved",
+      "base_sha": "cc4ebc8a22579a4e78f8c3a16f73a88dc6d5d2ae",
+      "commit_sha": "62791bc0e28123a59de946629a9086947fd78d87",
+      "tasks": [
+        {
+          "id": "T2.1",
+          "status": "done",
+          "checkpoint_sha": "bfdc82a6fa79a7af9d7329c14b8107bf643c7bed",
+          "summary": "CompileText/CompileHeaderValue over a shared segment scanner: all problems reported, unknown path params, filters rejected, static fast path"
+        },
+        {
+          "id": "T2.2",
+          "status": "done",
+          "checkpoint_sha": "c635020a45304c6fe72d7d1b5a8d9dc7960a9c84",
+          "summary": "scanJSON: string token ranges and member-name role over valid JSON, tested across nesting, escapes and whitespace"
+        },
+        {
+          "id": "T2.3",
+          "status": "done",
+          "checkpoint_sha": "58f660fcb334a469e97b272831765354894bc580",
+          "summary": "CompileJSON: verbatim bytes outside placeholder strings, member-name rejection, whole-string typed placeholders, re-encoded literal runs"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 273ms]\nlint:       passed  [go vet ./..., 68ms]\ntest:       passed  [go test -race ./..., 66ms]\n"
+    },
+    {
+      "id": "G3",
+      "status": "approved",
+      "base_sha": "62791bc0e28123a59de946629a9086947fd78d87",
+      "commit_sha": "d226a501cf9514e1ac6e8b2702d81086466f920c",
+      "tasks": [
+        {
+          "id": "T3.1",
+          "status": "done",
+          "checkpoint_sha": "9e234678915fc7ab8e884b1c0b679841efe8ea76",
+          "summary": "AppendRender with per-context emission, missing/conversion/forbidden-char failures and byte budget; Static and HasPlaceholders"
+        },
+        {
+          "id": "T3.2",
+          "status": "done",
+          "checkpoint_sha": "82306c69c9d65960a60fcf7e07e563fcb179800e",
+          "summary": "p99 benchmarks for a 64 KiB/100-placeholder JSON body and the static path, plus FuzzRenderJSON over a multi-context template"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 288ms]\nlint:       passed  [go vet ./..., 69ms]\ntest:       passed  [go test -race ./..., 68ms]\n"
+    },
+    {
+      "id": "G4",
+      "status": "approved",
+      "base_sha": "d226a501cf9514e1ac6e8b2702d81086466f920c",
+      "commit_sha": "8398e36efa34b2aaebb95ff88ebf7bbf922745ba",
+      "tasks": [
+        {
+          "id": "T4.1",
+          "status": "done",
+          "checkpoint_sha": "24975a618ed26adefae4482801d4bbab1f49be30",
+          "summary": "ParseResponse compiles body and header-value templates (pathParams + checkPathParams), reporting problems on body/response_headers[]; build skips path checks for an invalid path"
+        },
+        {
+          "id": "T4.2",
+          "status": "done",
+          "checkpoint_sha": "91315db9eef44d03669c16d35530607e5a23f635",
+          "summary": "Response.Render renders header values then body under one maxRendered budget, setting Target and MaxRendered on failures; StaticBody for the zero-copy path"
+        }
+      ],
+      "verification": "build:      passed  [go build ./..., 270ms]\nlint:       passed  [go vet ./..., 70ms]\ntest:       passed  [go test -race ./..., 179ms]\n"
+    },
+    {
+      "id": "G5",
+      "status": "approved",
+      "base_sha": "8398e36efa34b2aaebb95ff88ebf7bbf922745ba",
+      "commit_sha": "96ac85b9472ace0b8143bfd5f0a14b8436384373",
+      "tasks": [
+        {
+          "id": "T5.1",
+          "status": "done",
+          "checkpoint_sha": "e5d45024e05cfb769c4542511a9bd05c8ab33494",
+          "summary": "MOCKSERVER_MAX_RENDERED_BYTES (default 1 MiB, positive, not below the template limit) exposed as Server.MaxRenderedBytes",
+          "undeclared": [
+            ".sdd/features/response-templating/reviews/G4.md"
+          ]
+        },
+        {
+          "id": "T5.2",
+          "status": "done",
+          "checkpoint_sha": "75ff20ff78c270cddbfec3b30c07cb7bc94dd4a5",
+          "summary": "AC-022 end to end: handler test and binary integration test reject faulty templates with 400 invalid_mock and accept a valid template"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 275ms]\nlint:       passed  [go vet ./..., 69ms]\ntest:       passed  [go test -race ./..., 1.538s]\n"
+    }
+  ],
   "current": {},
-  "updated_at": "2026-11-26T15:09:49.412032374Z"
+  "run_id": "20261126-151004-9d95",
+  "worktree": ".sdd/worktrees/response-templating",
+  "branch": "sdd/response-templating",
+  "checkpoint_sha": "96ac85b9472ace0b8143bfd5f0a14b8436384373",
+  "updated_at": "2026-11-26T16:22:21.080383073Z"
 }

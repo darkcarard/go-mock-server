@@ -36,7 +36,7 @@ Request flow, once `mock-engine` exists:
 
 Registration flow:
 
-`httpadmin → admin.Service → mock.New/Replace → build → ParsePath → ParseResponse(…, pathParams) → template.CompileJSON / CompileText / CompileHeaderValue`
+`httpadmin → admin.Service → mock.New/Replace → build → ParsePath → ParseResponse(…, pathParams, checkPathParams) → template.CompileJSON / CompileText / CompileHeaderValue`
 
 ## Components
 
@@ -49,9 +49,10 @@ Registration flow:
 | `template.scanJSON` | `internal/domain/template` | A minimal scanner over bytes that `json.Valid` already accepted: reports each string token's byte range and whether it is a member name. |
 | `template.Template` | `internal/domain/template` | Immutable compiled template: parts, the literal byte count and a static fast path (FR-008). |
 | `template.Template.AppendRender` | `internal/domain/template` | Renders into `dst`, enforcing the remaining rendered-size budget (FR-002, FR-003, FR-006, FR-007, FR-011). |
-| `template.convert` | `internal/domain/template` | `int`, `float` and `bool` conversion rules (FR-006). |
+| `template.appendConverted` | `internal/domain/template` | `int`, `float` and `bool` conversion rules (FR-006). |
 | `template.appendJSONString` | `internal/domain/template` | JSON string escaping of a value, including invalid UTF-8 (FR-003, NFR-003). |
-| `mock.ParseResponse` | `internal/domain/mock` | Gains a `pathParams []string` argument and compiles templates once the body passed its other checks (FR-008). |
+| `mock.ParseResponse` | `internal/domain/mock` | Gains `pathParams []string` and `checkPathParams bool` arguments and compiles templates once the body passed its other checks (FR-008). |
+| `mock.Response.StaticBody` | `internal/domain/mock` | Returns the stored body without copying when it has no placeholders, for the Data Plane fast path (NFR-002). |
 | `mock.Response.Render` | `internal/domain/mock` | Renders header values then the body under one size budget; returns rendered headers and body (FR-009, FR-011). |
 | `config` | `internal/config` | `MOCKSERVER_MAX_RENDERED_BYTES`, default 1 MiB (FR-011). |
 
@@ -62,7 +63,7 @@ package template
 
 type Source uint8   // SourcePath, SourceQuery, SourceHeader
 type Filter uint8   // FilterNone, FilterInt, FilterFloat, FilterBool
-type Context uint8  // ContextText, ContextJSONString, ContextJSONValue, ContextHeader
+type emitContext uint8 // ctxText, ctxJSONString, ctxJSONValue, ctxHeader (unexported)
 
 // part is either a literal or a placeholder.
 type part struct {
@@ -75,7 +76,7 @@ type placeholder struct {
 	name   string  // as written; reported in errors
 	lookup string  // lower-cased for SourceHeader (mock-domain FirstHeader contract)
 	filter Filter
-	ctx    Context // how the value is emitted
+	ctx    emitContext // how the value is emitted
 }
 
 // Template is immutable after compilation and safe for concurrent use.
@@ -90,8 +91,8 @@ type Template struct {
 Invariants:
 
 - A `Template` with no placeholders has exactly one literal equal to the registered bytes, so it renders byte-for-byte (AC-023).
-- In a JSON body, a string token with placeholders becomes: an opening `"` in a literal, the decoded literal runs re-encoded with `appendJSONString`, placeholders in `ContextJSONString`, and a closing `"` in a literal. A string token that is exactly one placeholder with a type filter becomes a single `ContextJSONValue` placeholder with no quotes around it (FR-005). Every other byte of the body is kept as it was registered.
-- Placeholders are recognized in the decoded value of a JSON string, so `{{` counts as `{{`. A literal run decoded and re-encoded may change escaping (for example `A` becomes `A`); its value is unchanged.
+- In a JSON body, a string token with placeholders becomes: an opening `"` in a literal, the decoded literal runs re-encoded with `appendJSONString`, placeholders in `ctxJSONString`, and a closing `"` in a literal. A string token that is exactly one placeholder with a type filter becomes a single `ctxJSONValue` placeholder with no quotes around it (FR-005). Every other byte of the body is kept as it was registered.
+- Placeholders are recognized in the decoded value of a JSON string, so `\u007b\u007b` counts as `{{`. A literal run decoded and re-encoded may change escaping (for example `\u0041` becomes `A`); its value is unchanged.
 - Literals are `string`, so the static fast path hands out the stored body with no copy. This settles `docs/BACKLOG.md` item `mock-engine` #2 (no-copy body accessor); the item is removed from the backlog when this spec is approved.
 
 Placeholder grammar, after trimming spaces next to `{{`, `}}` and `|`:
@@ -119,9 +120,12 @@ type Values interface {
 	FirstHeader(lowerName string) (string, bool)
 }
 
-func CompileText(src string, pathParams []string) (*Template, []Problem)
-func CompileHeaderValue(src string, pathParams []string) (*Template, []Problem)
-func CompileJSON(src []byte, pathParams []string) (*Template, []Problem)
+// pathParams are the mock path's parameter names. With checkPathParams, a
+// {{path.x}} whose name is not listed is a problem; callers pass false only
+// when the mock path itself is invalid. Problems come in source order.
+func CompileText(src string, pathParams []string, checkPathParams bool) (*Template, []Problem)
+func CompileHeaderValue(src string, pathParams []string, checkPathParams bool) (*Template, []Problem)
+func CompileJSON(src []byte, pathParams []string, checkPathParams bool) (*Template, []Problem)
 
 // Problem is one registration-time template error.
 type Problem struct {
@@ -144,7 +148,7 @@ func (t *Template) HasPlaceholders() bool
 package mock
 
 func ParseResponse(status int, headers []Header, kind BodyKind, body []byte,
-	pathParams []string, lim Limits) (Response, []FieldError)
+	pathParams []string, checkPathParams bool, lim Limits) (Response, []FieldError)
 
 // Render renders the header values, then the body, with at most maxRendered
 // bytes in total. bodyBuf is reused for the body when it has capacity.
@@ -154,9 +158,15 @@ type Rendered struct {
 	Headers []Header // same order as declared; values rendered
 	Body    []byte
 }
+
+// StaticBody returns the stored body without copying when it has no
+// placeholders ("" and true without a body).
+func (r Response) StaticBody() (string, bool)
 ```
 
-`build` passes `path.ParamNames()` when the path is valid, and `nil` with a "skip path checks" flag when it is not, so an invalid path does not also produce an "unknown path parameter" error for every `{{path.x}}`.
+`Response.ContentType()` keeps returning the declared value, which may hold placeholders; the rendered value is the `Content-Type` entry of `Rendered.Headers`.
+
+`build` passes `path.ParamNames()` and `checkPathParams` set to whether the path is valid (a path without parameters has nil names and is still checked), so an invalid path does not also produce an "unknown path parameter" error for every `{{path.x}}`.
 
 Configuration:
 
@@ -177,14 +187,14 @@ Contract with `mock-engine` (recorded in its backlog items): `FirstHeader` recei
 | FR-003 | template.appendJSONString, template.CompileJSON, template.Template.AppendRender | |
 | FR-004 | template.scanJSON, template.CompileJSON | |
 | FR-005 | template.CompileJSON, template.CompileText | |
-| FR-006 | template.convert | |
+| FR-006 | template.appendConverted | |
 | FR-007 | template.Template.AppendRender | |
 | FR-008 | mock.ParseResponse, template.Template | |
 | FR-009 | template.CompileHeaderValue, mock.Response.Render | |
 | FR-010 | template.CompileText, template.CompileJSON | |
 | FR-011 | template.Template.AppendRender, mock.Response.Render, config | |
 | NFR-001 | template.Template.AppendRender | benchmark |
-| NFR-002 | template.Template | static fast path |
+| NFR-002 | template.Template, mock.Response.StaticBody | static fast path |
 | NFR-003 | template.appendJSONString | fuzz test |
 
 ## Error Handling
@@ -283,8 +293,8 @@ Tests use a hand-written `fakeValues` map type. NFR-001 and NFR-002 are benchmar
 
 ### ADR-005: One size budget for headers and body
 - **Context:** FR-011 caps the rendered body plus header values, to stop amplification of request values.
-- **Decision:** `Response.Render` starts with `maxRendered` and subtracts each rendered header value, then passes the remainder to the body's `AppendRender`, which checks it before each append and fails as soon as it would go over. The default is 1 MiB; startup rejects a maximum below the template maximum, since a static template could then never render.
-- **Consequences:** A failing request allocates at most the budget. Header names and the status line are not counted; they are bounded by the definition limits.
+- **Decision:** `Response.Render` starts with `maxRendered` and subtracts each rendered header value, then passes the remainder to the body's `AppendRender`, which checks it before each append and fails as soon as it would go over. The default is 1 MiB; startup rejects a maximum below the template maximum, since a body at the template limit could then never render. Equal limits are accepted, but do not guarantee that such a body renders, because header values share the budget.
+- **Consequences:** A failing request never appends past the budget: a JSON string value whose escaping could exceed it is measured exactly before it is appended. Header names and the status line are not counted; they are bounded by the definition limits.
 
 ### ADR-006: Invalid UTF-8 in values becomes U+FFFD
 - **Context:** Header and query values may carry any bytes, and NFR-003 requires valid JSON for every input.

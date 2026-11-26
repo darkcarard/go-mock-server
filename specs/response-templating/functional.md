@@ -46,7 +46,7 @@ Goals:
 ### FR-001: Placeholder syntax
 The system must recognize a placeholder as `{{`, a source (`path`, `query` or `header`), a `.`, a name, an optional `|` followed by one filter, and `}}`, with optional spaces around the source reference, the `|` and the filter.
 
-- **AC-001:** Given the body text `id={{path.id}}`, `id={{ path.id }}` or `id={{path.id|int}}`, when the template is validated, then each is accepted with one placeholder on the source `path` and the name `id`.
+- **AC-001:** Given the body text `id={{path.id}}` or `id={{ path.id }}`, or the JSON body `{"id": "{{path.id|int}}"}`, when the template is validated, then each is accepted with one placeholder on the source `path` and the name `id`.
 - **AC-002:** Given a placeholder with an unknown source (`{{cookie.sid}}`), no name (`{{path.}}`), an unknown filter (`{{path.id | upper}}`), two filters (`{{path.id | int | float}}`), or a `{{` that is never closed, when the template is validated, then it is rejected with an error that names the `body` field and describes the faulty placeholder.
 
 ### FR-002: Value sources
