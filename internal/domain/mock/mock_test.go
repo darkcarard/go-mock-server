@@ -110,6 +110,7 @@ func TestMock_Replace_KeepsIdentityAndReplacesDefinition(t *testing.T) {
 	def := validDefinition()
 	def.Method = "POST"
 	def.Path = "/orders"
+	def.Body = []byte(`{"created": true}`) // the old body references {user_id}
 	def.Headers = nil
 	def.StatusCode = 201
 
@@ -434,5 +435,39 @@ func TestCheckRegistration_DeletedMock_IsIgnoredAsDuplicateAndAmbiguity(t *testi
 	// with the same signature now conflicts with it.
 	if err := CheckRegistration(existing.Restored(), []*Mock{same}, t0.Add(time.Minute)); !errors.Is(err, ErrMockAlreadyExists) {
 		t.Fatalf("CheckRegistration(restored) = %v, want ErrMockAlreadyExists", err)
+	}
+}
+
+// covers: AC-022
+func TestNew_FaultyPlaceholdersAndStatus_ReportsAllTogether(t *testing.T) {
+	def := validDefinition()
+	def.StatusCode = 99
+	def.Body = []byte(`{"a": "{{cookie.sid}}", "b": "{{path.user}}"}`)
+	_, err := New(testID, testOwner, def, t0, testLimits)
+	var verr *ValidationError
+	if !errors.As(err, &verr) {
+		t.Fatalf("error = %v, want *ValidationError", err)
+	}
+	var got []string
+	for _, f := range verr.Fields {
+		got = append(got, f.Field+": "+f.Reason)
+	}
+	want := []string{
+		"status_code: must be between 200 and 599",
+		`body: {{cookie.sid}}: unknown source "cookie"`,
+		`body: {{path.user}}: unknown path parameter "user"`,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("fields =\n%v\nwant\n%v", got, want)
+	}
+}
+
+// An invalid path reports the path once, not every {{path.x}} again.
+func TestNew_InvalidPath_SkipsPathParameterCheck(t *testing.T) {
+	def := validDefinition()
+	def.Path = "/users-{user_id}"
+	_, err := New(testID, testOwner, def, t0, testLimits)
+	if got := errorFields(t, err); !reflect.DeepEqual(got, []string{"path"}) {
+		t.Fatalf("fields = %v, want only path", got)
 	}
 }
