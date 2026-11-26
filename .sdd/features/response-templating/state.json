@@ -4,12 +4,12 @@
   "description": "Placeholder substitution of path, query and header values into mock response bodies, with explicit type filters.",
   "created_at": "2026-11-26T14:52:28.079845876Z",
   "created_by": "agent claude-code",
-  "phase": "functional-approved",
+  "phase": "technical-drafting",
   "approvals": {
     "functional": {
-      "hash": "sha256:924800eb08dfc7d00f8cf42cf445db454490a467c0cfe2b3f4921200f820b28f",
+      "hash": "sha256:dfa7fcce35e4ca62f8051a2c960ac29a7c2412961a85c2d9818cc5a70dcf484a",
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
-      "at": "2026-11-26T14:56:54.963248619Z",
+      "at": "2026-11-26T15:03:14.77869525Z",
       "ids": [
         "FR-001",
         "AC-001",
@@ -49,6 +49,9 @@
         "FR-010",
         "AC-027",
         "AC-028",
+        "FR-011",
+        "AC-029",
+        "AC-030",
         "NFR-001",
         "NFR-002",
         "NFR-003"
@@ -56,5 +59,5 @@
     }
   },
   "current": {},
-  "updated_at": "2026-11-26T14:56:54.966110771Z"
+  "updated_at": "2026-11-26T15:03:14.782066357Z"
 }

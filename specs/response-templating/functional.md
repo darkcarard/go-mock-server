@@ -111,6 +111,12 @@ The system must treat every `{{` in a body or header value as the start of a pla
 - **AC-027:** Given the text body `use {{ and }} freely`, when it is validated, then it is rejected with an error that names the `body` field.
 - **AC-028:** Given the text body `a }} b`, when it is rendered, then the output is `a }} b`.
 
+### FR-011: Rendered size limit
+The system must fail the rendering when the rendered body plus the rendered response header values would exceed a server-wide maximum rendered size, so that a small template cannot amplify request values into an oversized response.
+
+- **AC-029:** Given a maximum rendered size of 1 MiB and a body with 1,000 `{{header.X-Big}}` placeholders, when a request carries a 2 KiB `X-Big` header, then rendering fails with an error that names the maximum rendered size.
+- **AC-030:** Given a maximum rendered size of 1 MiB and a template whose rendered body and header values total exactly 1 MiB, when it is rendered, then rendering succeeds.
+
 ## Non-Functional Requirements
 
 - **NFR-001:** Rendering a 64 KiB JSON body with 100 placeholders takes p99 < 200 µs on the CI reference machine, so that it fits within the brief's p99 < 1 ms resolution budget.
@@ -121,7 +127,7 @@ The system must treat every `{{` in a body or header value as the start of a pla
 
 - Templates are plain placeholder substitution: no expression evaluation and no general-purpose template engine (CLAUDE.md, brief §3.2).
 - The rules in this spec must not depend on any transport protocol: sources are read through the request attributes defined by `mock-domain`, so later protocols can reuse them.
-- The template size limit is the server-wide maximum template size defined by `mock-domain` (size limits); this feature adds no separate size limit.
+- The template size limit is the server-wide maximum template size defined by `mock-domain` (size limits); this feature adds no separate template size limit. The maximum rendered size (FR-011) is a configuration value; this feature does not define its default.
 - `admin-api` already rejects invalid definitions with `400 invalid_mock`, listing every failure; this feature adds template failures to the same list without changing that contract.
 - How a render failure reaches the client is defined by `mock-engine`; this feature only requires the failure to name the source, the name and, when present, the filter.
 
