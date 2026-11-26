@@ -4,7 +4,7 @@ title: Admin Authentication and Authorization
 status: draft
 version: 1
 language: go
-functional_hash: "sha256:41b88deb27640df14c04735b33b86d551ebf1f52f1b3cd21e2d818575812ad76"
+functional_hash: "sha256:bc5bcf282fdbe839632ca0ae4bfa7e5492db446abda3b11cb35dbd36672bec74"
 commands:
   build: go build ./...
   lint: go vet ./...

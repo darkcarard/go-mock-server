@@ -136,7 +136,7 @@ The system must report authorization rejections as distinct outcomes, forbidden 
 
 - API keys are compared in constant time (CLAUDE.md security rules), which NFR-002 measures.
 - Authentication and authorization rules must not depend on a transport protocol, so that Admin adapters for the protocols planned in later phases can reuse them (brief §2); only the `Authorization` header parsing and the status codes in FR-003, FR-004 and FR-012 are HTTP-specific.
-- The identity that creates a mock becomes its `owner_id`, and request bodies can never set it (`mock-domain` FR-001).
+- The identity that creates a mock becomes its `owner_id`, and request bodies can never set it (mock-domain/FR-001).
 - Roles are exactly `admin` and `editor` in this version; a new role requires a spec change.
 
 ## Open Questions

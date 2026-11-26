@@ -3,8 +3,8 @@ id: admin-auth
 title: Admin Authentication and Authorization
 status: draft
 version: 1
-functional_hash: "sha256:41b88deb27640df14c04735b33b86d551ebf1f52f1b3cd21e2d818575812ad76"
-technical_hash: "sha256:4f523d9092f5eb4ae8f85490b440e3ffc515aae7242f4276776c4abf7debd662"
+functional_hash: "sha256:bc5bcf282fdbe839632ca0ae4bfa7e5492db446abda3b11cb35dbd36672bec74"
+technical_hash: "sha256:947d3ed126a3d630eed224ebd7aa6f18a3162d94f63c71a6cd6eeeaae46ebcab"
 ---
 
 # Admin Authentication and Authorization: Implementation Plan
