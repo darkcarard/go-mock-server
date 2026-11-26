@@ -40,10 +40,11 @@ internal/
   domain/                    # entities, value objects, domain errors, business rules
     mock/                    # MockDefinition, MatchRules, ResponseSpec, Signature, lock policy
     auth/                    # Identity, Role, ownership rules
+    template/                # response templates: compile at registration, render per request (no port; response-templating ADR-001)
   application/               # use cases (driving ports) and orchestration
     admin/                   # Admin use cases: create, get, update, delete, lock, restore, list, bulk delete
     engine/                  # ResolveMock, RenderResponse, ApplyDelay
-  ports/                     # driven ports: MockRepository, MockIndex, TemplateRenderer, Clock
+  ports/                     # driven ports: MockRepository, MockIndex, Clock
   config/                    # environment configuration: API keys, listener, limits, retention
   adapters/
     inbound/
