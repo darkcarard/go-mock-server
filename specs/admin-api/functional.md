@@ -54,7 +54,7 @@ The system must start as a single process that loads its configuration from the 
 
 - **AC-001:** Given valid API keys and no other configuration, when the server starts, then it accepts Admin API requests on `127.0.0.1:8081` and not on any other interface.
 - **AC-002:** Given an Admin address set to `127.0.0.1:9091`, when the server starts, then it accepts Admin API requests on that address.
-- **AC-003:** Given an invalid API key configuration as defined by `admin-auth` FR-002, when the server starts, then the process exits with a non-zero status before listening, and its error output states the cause without any key value.
+- **AC-003:** Given an invalid API key configuration as defined by admin-auth/FR-002, when the server starts, then the process exits with a non-zero status before listening, and its error output states the cause without any key value.
 - **AC-004:** Given an Admin address that cannot be bound, for example because it is in use, when the server starts, then the process exits with a non-zero status and an error that names the address.
 
 ### FR-002: Configurable limits
@@ -195,14 +195,14 @@ The system must answer every rejected Admin request with the `admin-auth` JSON e
 | Status | Code | Cause |
 |---|---|---|
 | 400 | `malformed_request`, `unknown_field`, `invalid_mock`, `invalid_query` | Body or query cannot be accepted. |
-| 401 | `unauthenticated` | `admin-auth` FR-004. |
-| 403 | `forbidden` | `admin-auth` FR-008, FR-010. |
+| 401 | `unauthenticated` | admin-auth/FR-004. |
+| 403 | `forbidden` | admin-auth/FR-008, admin-auth/FR-010. |
 | 404 | `mock_not_found`, `not_found` | Unknown mock or route. |
 | 405 | `method_not_allowed` | Unsupported method on a known route. |
-| 409 | `mock_duplicate`, `mock_ambiguous` | `mock-domain` FR-006, FR-008. |
+| 409 | `mock_duplicate`, `mock_ambiguous` | mock-domain/FR-006, mock-domain/FR-008. |
 | 413 | `request_too_large` | Body over the configured limit. |
 | 415 | `unsupported_media_type` | Body not `application/json`. |
-| 423 | `mock_locked` | `admin-auth` FR-009. |
+| 423 | `mock_locked` | admin-auth/FR-009. |
 | 500 | `internal` | Unexpected failure. |
 
 - **AC-062:** Given an invalid definition, when it is rejected, then the body's `error.fields` is an array of objects with `field` and `message`, one per invalid field.
@@ -249,7 +249,7 @@ The system must make a deleted mock permanently unrecoverable once its `purge_at
 ## Constraints
 
 - Validation, signature, duplicate and ambiguity rules are those of `mock-domain`; authentication and authorization are those of `admin-auth`. This feature applies them and must not redefine them.
-- `owner_id` always comes from the authenticated identity, never from the request body (CLAUDE.md security rules, `admin-auth` FR-007).
+- `owner_id` always comes from the authenticated identity, never from the request body (CLAUDE.md security rules, admin-auth/FR-007).
 - The Admin and Data Plane listeners are separate (brief §3.2); this feature starts only the Admin listener, and the Admin API never serves mocked responses.
 - The `401`, `403` and `423` responses and their error body are those already delivered by `admin-auth` (FR-004, FR-012), and their codes must not change.
 - Configuration comes from environment variables only, like the API keys of `admin-auth`.

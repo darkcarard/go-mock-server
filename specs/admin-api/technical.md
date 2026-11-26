@@ -4,7 +4,7 @@ title: Admin API
 status: draft
 version: 1
 language: go
-functional_hash: "sha256:31df8dd0b66a19cc4436136f877e6af1ac2bab003680cf560c2077b3eb261237"
+functional_hash: "sha256:8aca017263cbce47db94d8294f29fdd2f2cc6b2946012bf2e62f935b07b4af39"
 commands:
   build: go build ./...
   lint: go vet ./...
