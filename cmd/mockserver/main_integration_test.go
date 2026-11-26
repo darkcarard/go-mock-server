@@ -386,3 +386,28 @@ func TestMockserver_FullFlow_LifecycleOverHTTP(t *testing.T) {
 		t.Fatalf("exit code %d, want 0", code)
 	}
 }
+
+// covers: response-templating/AC-022
+func TestMockserver_FaultyTemplate_400InvalidMockListingPlaceholdersAndStatus(t *testing.T) {
+	p := start(t, map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_ADDR": "127.0.0.1:0"})
+	c := client{t, "http://" + p.listening(t)}
+
+	status, _, raw := c.call(bobIntKey, http.MethodPost, "/admin/v1/mocks",
+		`{"method":"GET","path":"/users/{id}","response":{"status_code":99,"body":{"a":"{{cookie.sid}}","b":"{{path.user}}"}}}`)
+	if status != http.StatusBadRequest {
+		t.Fatalf("POST = %d %s, want 400", status, raw)
+	}
+	for _, want := range []string{`"invalid_mock"`, `"status_code"`, `{{cookie.sid}}`, `{{path.user}}`} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("error body %s does not mention %s", raw, want)
+		}
+	}
+
+	c.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks",
+		`{"method":"GET","path":"/users/{id}","response":{"status_code":200,"body":{"id":"{{path.id | int}}"}}}`, 201)
+
+	_ = p.cmd.Process.Signal(syscall.SIGTERM)
+	if code := p.exitCode(t); code != 0 {
+		t.Fatalf("exit code %d, want 0", code)
+	}
+}

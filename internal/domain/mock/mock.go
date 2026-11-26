@@ -103,11 +103,14 @@ func build(def Definition, now time.Time, lim Limits) (*Mock, []FieldError) {
 	addOne(ferr)
 	method, ferr := ParseMethod(def.Method)
 	addOne(ferr)
-	path, ferr := ParsePath(def.Path)
-	addOne(ferr)
+	path, pathErr := ParsePath(def.Path)
+	addOne(pathErr)
 	criteria, cerrs := ParseCriteria(def.Headers, def.Query, lim)
 	errs = append(errs, cerrs...)
-	response, rerrs := ParseResponse(def.StatusCode, def.ResponseHeaders, def.BodyKind, def.Body, lim)
+	// An invalid path has no reliable parameter names, so template
+	// references to path parameters are only checked against a valid one.
+	response, rerrs := ParseResponse(def.StatusCode, def.ResponseHeaders, def.BodyKind, def.Body,
+		path.ParamNames(), pathErr == nil, lim)
 	errs = append(errs, rerrs...)
 	delay, derrs := ParseDelay(def.DelayMs, def.MinDelayMs, def.MaxDelayMs, lim)
 	errs = append(errs, derrs...)

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/darkcarard/go-mock-server/internal/domain/template"
 )
 
 // BodyKind says how a response body is interpreted.
@@ -39,13 +41,17 @@ type Header struct {
 }
 
 // Response is a validated response specification. The body is stored
-// verbatim, already serialized.
+// verbatim, already serialized, next to its compiled template.
 type Response struct {
 	statusCode  int
 	headers     []Header
 	bodyKind    BodyKind
 	body        []byte
 	contentType string
+	// bodyTemplate is nil when there is no body.
+	bodyTemplate *template.Template
+	// headerTemplates holds one compiled value per header, in order.
+	headerTemplates []*template.Template
 }
 
 // ParseResponse validates a response specification and reports every
@@ -54,7 +60,16 @@ type Response struct {
 // lim.MaxTemplateBytes, an unknown body kind, a body without a kind, invalid
 // JSON, a text body without a Content-Type header, and a body on a 204 or
 // 304 response. The headers and body are copied.
-func ParseResponse(status int, headers []Header, kind BodyKind, body []byte, lim Limits) (Response, []FieldError) {
+//
+// It also compiles the templates (response-templating FR-008): each header
+// value, and the body once it passed the checks above. A template problem
+// is reported on "body" or, for a header, on "response_headers[]" with the
+// header name in the reason; a placeholder in a header name is rejected
+// (FR-009). pathParams are the mock path's parameter names; checkPathParams
+// is false when the path is invalid, so references to path parameters are
+// not reported a second time.
+func ParseResponse(status int, headers []Header, kind BodyKind, body []byte,
+	pathParams []string, checkPathParams bool, lim Limits) (Response, []FieldError) {
 	var errs []FieldError
 
 	if status < minStatusCode || status > maxStatusCode {
@@ -68,17 +83,39 @@ func ParseResponse(status int, headers []Header, kind BodyKind, body []byte, lim
 		})
 	}
 	contentType, hasContentType := "", false
-	for _, h := range headers {
+	headerTemplates := make([]*template.Template, len(headers))
+	for i, h := range headers {
 		if h.Name == "" {
 			errs = append(errs, FieldError{Field: "response_headers[]", Reason: "name is required"})
 			continue
 		}
+		if strings.Contains(h.Name, "{{") {
+			errs = append(errs, FieldError{Field: "response_headers[]", Reason: "header " + strconv.Quote(h.Name) + ": placeholders are not allowed in header names"})
+		}
+		tpl, problems := template.CompileHeaderValue(h.Value, pathParams, checkPathParams)
+		for _, p := range problems {
+			errs = append(errs, FieldError{Field: "response_headers[]", Reason: "header " + strconv.Quote(h.Name) + ": " + p.String()})
+		}
+		headerTemplates[i] = tpl
 		if !hasContentType && strings.EqualFold(h.Name, "Content-Type") {
 			contentType, hasContentType = h.Value, true
 		}
 	}
 
-	errs = append(errs, checkBody(status, kind, body, hasContentType, lim)...)
+	bodyErrs := checkBody(status, kind, body, hasContentType, lim)
+	errs = append(errs, bodyErrs...)
+	var bodyTemplate *template.Template
+	if len(bodyErrs) == 0 && kind != BodyNone {
+		var problems []template.Problem
+		if kind == BodyJSON {
+			bodyTemplate, problems = template.CompileJSON(body, pathParams, checkPathParams)
+		} else {
+			bodyTemplate, problems = template.CompileText(string(body), pathParams, checkPathParams)
+		}
+		for _, p := range problems {
+			errs = append(errs, FieldError{Field: "body", Reason: p.String()})
+		}
+	}
 	if len(errs) > 0 {
 		return Response{}, errs
 	}
@@ -92,6 +129,9 @@ func ParseResponse(status int, headers []Header, kind BodyKind, body []byte, lim
 		bodyKind:    kind,
 		body:        slices.Clone(body),
 		contentType: contentType,
+
+		bodyTemplate:    bodyTemplate,
+		headerTemplates: headerTemplates,
 	}, nil
 }
 

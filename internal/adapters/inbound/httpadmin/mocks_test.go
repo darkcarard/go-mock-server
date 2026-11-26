@@ -118,6 +118,34 @@ func TestCreateHandler_InvalidNamespaceAndStatus_400ListingBoth(t *testing.T) {
 	}
 }
 
+// covers: response-templating/AC-022
+func TestCreateMock_FaultyTemplate_ReturnsInvalidMock(t *testing.T) {
+	a := newAPI(t)
+
+	got := assertAPIError(t, a.do(t, http.MethodPost, pathMocks, bobKey,
+		`{"method":"GET","path":"/users/{id}","response":{"status_code":99,"body":{"a":"{{cookie.sid}}","b":"{{path.user}}"}}}`),
+		http.StatusBadRequest, CodeInvalidMock)
+
+	var messages []string
+	fields := map[string]int{}
+	for _, f := range got.Fields {
+		fields[f.Field]++
+		messages = append(messages, f.Message)
+	}
+	all := strings.Join(messages, "\n")
+	if fields["status_code"] != 1 || fields["body"] != 2 ||
+		!strings.Contains(all, "{{cookie.sid}}") || !strings.Contains(all, "{{path.user}}") {
+		t.Fatalf("error = %+v, want invalid_mock listing both placeholders on body and status_code", got)
+	}
+	if a.activeCount(t) != 0 {
+		t.Error("an invalid definition was stored")
+	}
+
+	// A valid template is accepted.
+	a.create(t, bobKey, `{"method":"GET","path":"/users/{id}","response":{"status_code":200,`+
+		`"headers":[{"name":"Location","value":"/users/{{path.id}}"}],"body":{"id":"{{path.id | int}}"}}}`)
+}
+
 // covers: FR-006, AC-020
 func TestCreateHandler_JSONWithUTF8Charset_Accepted(t *testing.T) {
 	a := newAPI(t)
