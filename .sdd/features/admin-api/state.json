@@ -4,7 +4,7 @@
   "description": "REST Admin API to create, read, update, delete, lock, list and bulk-delete mocks, applying the admin-auth policy.",
   "created_at": "2026-11-25T16:42:05.233610773Z",
   "created_by": "agent claude-code",
-  "phase": "plan-approved",
+  "phase": "validated",
   "approvals": {
     "functional": {
       "hash": "sha256:31df8dd0b66a19cc4436136f877e6af1ac2bab003680cf560c2077b3eb261237",
@@ -403,7 +403,7 @@
     }
   ],
   "current": {},
-  "run_id": "20261125-184026-15b9",
+  "run_id": "20261126-144922-600f",
   "worktree": ".sdd/worktrees/admin-api",
   "branch": "sdd/admin-api",
   "checkpoint_sha": "17a6a948e639c0bf2c208835b3c60754bea9ec4a",
@@ -415,5 +415,5 @@
     "by": "user:1944688+darkcarard@users.noreply.github.com",
     "at": "2026-11-25T18:21:02.376316733-05:00"
   },
-  "updated_at": "2026-11-25T23:23:49.216515502Z"
+  "updated_at": "2026-11-26T14:49:40.594471319Z"
 }

@@ -2,16 +2,16 @@
 
 - Result: **PASSED**
 - Feature: Admin API
-- Validated by darkcarard <1944688+darkcarard@users.noreply.github.com> at 2026-11-25T23:17:47Z
+- Validated by darkcarard <1944688+darkcarard@users.noreply.github.com> at 2026-11-26T14:49:40Z
 - Branch `sdd/admin-api` at `17a6a948e6`
 - functional.md approved at `sha256:31df8dd0b66a` by darkcarard <1944688+darkcarard@users.noreply.github.com>
-- technical.md approved at `sha256:d4b365d6cda9` by darkcarard <1944688+darkcarard@users.noreply.github.com>
-- plan.md approved at `sha256:3ccff85e91b3` by darkcarard <1944688+darkcarard@users.noreply.github.com>
+- technical.md approved at `sha256:11d03e8f7ee1` by darkcarard <1944688+darkcarard@users.noreply.github.com>
+- plan.md approved at `sha256:461cf0ac4138` by darkcarard <1944688+darkcarard@users.noreply.github.com>
 
 ## Integration tests
 
 ```text
-integration: passed  [go test -race -tags=integration ./..., 5.616s]
+integration: passed  [go test -race -tags=integration ./..., 153ms]
 ```
 
 ## Consistency checks
