@@ -65,7 +65,7 @@ Package `auth`:
 
 Key validity (AC-004): 32–256 bytes, each byte in `0x21`–`0x7E` (printable ASCII without space).
 
-Lock state lives in the existing `locked` field of `mock.Mock` (`mock-domain` FR-001). `WithLocked` copies the struct by value and changes only `locked`, so `updatedAt`, `expiresAt` and `ttlSeconds` are preserved (AC-031). Persistence of the flag is `embedded-storage`'s concern.
+Lock state lives in the existing `locked` field of `mock.Mock` (mock-domain/FR-001). `WithLocked` copies the struct by value and changes only `locked`, so `updatedAt`, `expiresAt` and `ttlSeconds` are preserved (AC-031). Persistence of the flag is `embedded-storage`'s concern.
 
 Configuration format (both sources), a JSON array:
 
@@ -215,7 +215,7 @@ Unit tests are table-driven, live next to the code and carry `// covers: AC-###`
 - **Consequences:** Use cases call the policy explicitly; forgetting a call would be a bug in `admin-api`, which its tests must cover. No port or context is needed in this feature.
 
 ### ADR-004: Lock changes through `Mock.WithLocked`
-- **Context:** Mocks are immutable (`mock-domain` ADR-003). Locking must not change the definition, update time or expiry (AC-031), so `Replace` cannot be reused.
+- **Context:** Mocks are immutable (mock-domain/ADR-003). Locking must not change the definition, update time or expiry (AC-031), so `Replace` cannot be reused.
 - **Decision:** Add `WithLocked(locked bool) *Mock`, which copies the mock by value and sets only `locked`.
 - **Consequences:** This feature edits `internal/domain/mock/mock.go`, owned by the approved `mock-domain` feature, by adding one method without changing existing behavior.
 

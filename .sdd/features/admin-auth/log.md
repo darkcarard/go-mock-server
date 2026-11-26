@@ -100,3 +100,5 @@
 | 94 | 2026-11-24T16:58:40Z | user:1944688+darkcarard@users.noreply.github.com | implemented | feature.validate | completed (#93) |  | PASSED: integration passed, 0 errors, 21 warnings |
 | 95 | 2026-11-24T16:59:38Z | user:1944688+darkcarard@users.noreply.github.com | validated | feature.merge | info |  | sdd/admin-auth merged into main at 766c8c6cd4 (merge commit) |
 | 96 | 2026-11-24T16:59:38Z | user:1944688+darkcarard@users.noreply.github.com | validated | worktree.clean | info |  | removed .sdd/worktrees/admin-auth |
+| 97 | 2026-11-26T16:50:19Z | user:1944688+darkcarard@users.noreply.github.com | validated | spec.approve | started | technical |  |
+| 98 | 2026-11-26T16:50:19Z | user:1944688+darkcarard@users.noreply.github.com | validated | spec.approve | completed (#97) | technical, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007 | technical.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> (erratum of a merged feature); plan.md restamped and kept approved |
