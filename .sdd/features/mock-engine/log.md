@@ -10,3 +10,6 @@
 | 4 | 2026-11-27T15:44:25Z | agent:claude-code | technical-drafting | spec.create | info |  | created specs/mock-engine/technical.md from template ("Mock Engine") |
 | 5 | 2026-11-27T16:37:58Z | user:1944688+darkcarard@users.noreply.github.com | technical-drafting | spec.approve | started | technical |  |
 | 6 | 2026-11-27T16:37:58Z | user:1944688+darkcarard@users.noreply.github.com | technical-approved | spec.approve | completed (#5) | technical, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010 | technical.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
+| 7 | 2026-11-27T16:38:07Z | agent:claude-code | plan-drafting | plan.create | info |  | created specs/mock-engine/plan.md from template ("Mock Engine") |
+| 8 | 2026-11-27T16:46:04Z | user:1944688+darkcarard@users.noreply.github.com | plan-drafting | plan.approve | started | plan |  |
+| 9 | 2026-11-27T16:46:04Z | user:1944688+darkcarard@users.noreply.github.com | plan-approved | plan.approve | completed (#8) | plan | plan.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
