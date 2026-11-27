@@ -2,6 +2,10 @@
 
 Deferred decisions and follow-ups found while building features. They are not requirements yet: each one becomes an `FR`/`AC` only when it is written into an approved spec. When you draft the spec named under **Raise in**, review these items with the user first. Once an item is specified or dropped, remove it from this file.
 
+## For the next `mock-engine` technical erratum
+
+1. **Reserved prefix in the listing filter.** `ParsePath` now rejects `/_mockserver` paths (mock-engine FR-012, ADR-009), and the Admin listing `path` filter also goes through `ParsePath` (`internal/application/admin/list.go`). So `GET /admin/v1/mocks?path=/_mockserver/...` answers `400 invalid_query` ("is reserved for server endpoints") instead of an empty list. Accepted as is in the G1 review: no mock can have such a path, and the error is more informative. Record it in ADR-009 and add a test for it.
+
 ## For a future `data-plane-auth` feature
 
 1. **Optional authentication on mocked endpoints.** The brief (§3.2) lists optional, configurable authentication on the Data Plane to simulate protected APIs. `mock-engine` leaves it out (mock-engine Non-Goals). Decide whether it is set per mock or per namespace, which credentials it checks, and which response it sends when they are missing or wrong. Until then, a header criterion on `Authorization` plus a `401` mock without criteria covers simple cases.
