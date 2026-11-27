@@ -1,0 +1,67 @@
+// Package httpmock is the Data Plane HTTP adapter (mock-engine). It turns
+// requests into engine calls, writes the matched mock's response, and
+// answers the responses the server generates itself: no match, render
+// failures, invalid namespaces and the reserved /_mockserver endpoints.
+// It never imports httpadmin (mock-engine ADR-008).
+package httpmock
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+)
+
+// Error codes of engine responses (mock-engine FR-003, FR-008, FR-009,
+// FR-012, FR-013).
+const (
+	codeInvalidNamespace = "invalid_namespace"
+	codeNoMockMatched    = "no_mock_matched"
+	codeRenderFailed     = "render_failed"
+	codeResponseTooLarge = "response_too_large"
+	codeNotFound         = "not_found"
+	codeMethodNotAllowed = "method_not_allowed"
+	codeInternal         = "internal"
+)
+
+// engineError is the body of an engine error response. It has the shape of
+// the admin-auth error body (admin-auth/ADR-005), extended with the fields
+// of the no-match response (FR-008).
+type engineError struct {
+	Error errorDetail `json:"error"`
+}
+
+type errorDetail struct {
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	MockID    string `json:"mock_id,omitempty"`
+	Method    string `json:"method,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Namespace string `json:"namespace,omitempty"`
+}
+
+// internalBody is the fixed body of an unexpected failure: no detail.
+const internalBody = `{"error":{"code":"internal","message":"internal server error"}}`
+
+// writeEngineJSON writes an engine response: status, the JSON body, and the
+// headers every engine response carries, Content-Type: application/json and
+// Cache-Control: no-store (FR-014), plus the body's Content-Length.
+func writeEngineJSON(w http.ResponseWriter, status int, body []byte) {
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
+}
+
+// writeEngineError writes an engine error response with the given status
+// and detail. An encoding failure, which cannot happen for these string
+// fields, becomes the fixed internal error.
+func writeEngineError(w http.ResponseWriter, status int, d errorDetail) {
+	body, err := json.Marshal(engineError{Error: d})
+	if err != nil {
+		writeEngineJSON(w, http.StatusInternalServerError, []byte(internalBody))
+		return
+	}
+	writeEngineJSON(w, status, body)
+}
