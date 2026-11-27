@@ -206,3 +206,72 @@ func matches(m *mock.Mock, q ports.ListQuery) bool {
 	}
 	return true
 }
+
+// fakeIndex is a ports.MockIndex that keeps the indexed mocks by ID and
+// records every Apply call. When repo is set, each Apply also checks that
+// the repository already holds the very mocks being applied, so a test
+// fails if the index ever runs ahead of storage.
+type fakeIndex struct {
+	mu      sync.Mutex
+	repo    *fakeRepo
+	mocks   map[mock.ID]*mock.Mock
+	applies [][]*mock.Mock
+	ahead   []mock.ID // mocks applied before the repository held them
+}
+
+var _ ports.MockIndex = (*fakeIndex)(nil)
+
+func newFakeIndex(repo *fakeRepo) *fakeIndex {
+	return &fakeIndex{repo: repo, mocks: make(map[mock.ID]*mock.Mock)}
+}
+
+func (x *fakeIndex) Apply(ms ...*mock.Mock) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.applies = append(x.applies, append([]*mock.Mock(nil), ms...))
+	for _, m := range ms {
+		if x.repo != nil {
+			x.repo.mu.Lock()
+			stored := x.repo.mocks[m.ID()]
+			x.repo.mu.Unlock()
+			if stored != m {
+				x.ahead = append(x.ahead, m.ID())
+			}
+		}
+		if m.IsDeleted() {
+			delete(x.mocks, m.ID())
+		} else {
+			x.mocks[m.ID()] = m
+		}
+	}
+}
+
+func (x *fakeIndex) Candidates(ns mock.Namespace, method mock.Method, _ []string, dst []*mock.Mock) []*mock.Mock {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	for _, m := range x.mocks {
+		if m.Namespace() == ns && m.Method() == method {
+			dst = append(dst, m)
+		}
+	}
+	return dst
+}
+
+// indexed returns the indexed version of id, or nil.
+func (x *fakeIndex) indexed(id mock.ID) *mock.Mock {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.mocks[id]
+}
+
+func (x *fakeIndex) applyCount() int {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return len(x.applies)
+}
+
+func (x *fakeIndex) aheadOfRepo() []mock.ID {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return append([]mock.ID(nil), x.ahead...)
+}

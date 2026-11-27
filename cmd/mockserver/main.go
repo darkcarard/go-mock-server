@@ -70,7 +70,8 @@ func runWith(ctx context.Context, lookupEnv func(string) (string, bool), readFil
 		return fail(fmt.Errorf("generating the cursor key: %w", err))
 	}
 
-	svc := admin.NewService(memory.New(), clock.System{}, rand.Reader, admin.Config{
+	// No routing index yet: the Data Plane listener is not wired.
+	svc := admin.NewService(memory.New(), nil, clock.System{}, rand.Reader, admin.Config{
 		Limits:    cfg.Limits,
 		Retention: cfg.Retention,
 		CursorKey: cursorKey,
