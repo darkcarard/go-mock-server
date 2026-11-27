@@ -4,7 +4,7 @@
   "description": "Data Plane HTTP engine: routing index, namespace selection, matching, templated responses, delays, TTL expiry and the default 404.",
   "created_at": "2026-11-27T15:34:28.841141633Z",
   "created_by": "agent claude-code",
-  "phase": "functional-approved",
+  "phase": "technical-approved",
   "approvals": {
     "functional": {
       "hash": "sha256:495ec23ef5275625540eb44f7422f3e63a0e531d3a70b7070538dffdcd392b43",
@@ -88,8 +88,28 @@
         "NFR-004",
         "NFR-005"
       ]
+    },
+    "technical": {
+      "hash": "sha256:234ba4524e556d926c0ab21a7f13c817dc57329b3e9a66ff4c33690cbceb0773",
+      "source_hashes": {
+        "functional": "sha256:495ec23ef5275625540eb44f7422f3e63a0e531d3a70b7070538dffdcd392b43"
+      },
+      "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
+      "at": "2026-11-27T16:37:58.228449255Z",
+      "ids": [
+        "ADR-001",
+        "ADR-002",
+        "ADR-003",
+        "ADR-004",
+        "ADR-005",
+        "ADR-006",
+        "ADR-007",
+        "ADR-008",
+        "ADR-009",
+        "ADR-010"
+      ]
     }
   },
   "current": {},
-  "updated_at": "2026-11-27T15:44:07.506896773Z"
+  "updated_at": "2026-11-27T16:37:58.233550617Z"
 }
