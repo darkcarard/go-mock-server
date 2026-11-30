@@ -12,7 +12,7 @@ import (
 )
 
 // Error codes of engine responses (mock-engine FR-003, FR-008, FR-009,
-// FR-012, FR-013).
+// FR-012, FR-013; embedded-storage FR-007).
 const (
 	codeInvalidNamespace = "invalid_namespace"
 	codeNoMockMatched    = "no_mock_matched"
@@ -21,7 +21,12 @@ const (
 	codeNotFound         = "not_found"
 	codeMethodNotAllowed = "method_not_allowed"
 	codeInternal         = "internal"
+	codeNotReady         = "not_ready"
 )
+
+// messageNotReady is the message of the not_ready response
+// (embedded-storage technical spec, Inbound adapters).
+const messageNotReady = "the server is loading its mocks"
 
 // engineError is the body of an engine error response. It has the shape of
 // the admin-auth error body (admin-auth/ADR-005), extended with the fields

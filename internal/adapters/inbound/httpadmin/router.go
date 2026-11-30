@@ -33,6 +33,11 @@ type Options struct {
 	// Logger receives the access log, authentication failures and the cause
 	// of every 500. Nil discards logs.
 	Logger *slog.Logger
+	// Loaded reports whether the stored mocks are loaded. While it reports
+	// false, every request answers 503 not_ready before authentication, so
+	// no key is read and no service method runs (embedded-storage FR-007,
+	// ADR-007). nil means always loaded.
+	Loaded func() bool
 }
 
 // Admin API paths.
@@ -45,7 +50,8 @@ const (
 )
 
 // NewHandler returns the Admin API handler. The chain is securityHeaders →
-// accessLog → RequireAuth → recordIdentity → mux (ADR-006), so every route,
+// accessLog → requireLoaded → RequireAuth → recordIdentity → mux (ADR-006,
+// embedded-storage ADR-007), so every route,
 // unknown routes and unsupported methods included, is authenticated before
 // it is routed, and every response carries the security headers. Each path
 // has method patterns plus a method-less fallback that answers 405 with
@@ -95,7 +101,22 @@ func NewHandler(svc MockService, authn Authenticator, opts Options) http.Handler
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { WriteError(w, errRouteNotFound) })
 
 	authed := RequireAuth(authn, logger)(recordIdentity(mux))
-	return securityHeaders(accessLog(logger)(authed))
+	return securityHeaders(accessLog(logger)(requireLoaded(opts.Loaded, authed)))
+}
+
+// requireLoaded answers 503 not_ready while loaded reports false, without
+// calling next; a nil loaded always calls next.
+func requireLoaded(loaded func() bool, next http.Handler) http.Handler {
+	if loaded == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !loaded() {
+			WriteError(w, errNotReady)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func methodNotAllowed(allow string) http.Handler {

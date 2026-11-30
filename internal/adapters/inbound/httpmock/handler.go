@@ -45,13 +45,23 @@ type Options struct {
 	Logger *slog.Logger
 	// Readiness answers /_mockserver/readyz; nil is never ready.
 	Readiness *Readiness
+	// Loaded reports whether the stored mocks are loaded. While it reports
+	// false, every request other than the reserved endpoints answers 503
+	// not_ready without resolving a mock (embedded-storage FR-007,
+	// ADR-007). nil means always loaded.
+	Loaded func() bool
 }
+
+// outcomeNotReady is the access-log outcome of a request refused because
+// the stored mocks are still loading.
+const outcomeNotReady = "not_ready"
 
 // handler serves the Data Plane.
 type handler struct {
 	engine    Engine
 	noMatch   int
 	readiness *Readiness
+	loaded    func() bool
 	logger    *slog.Logger
 }
 
@@ -65,7 +75,7 @@ func NewHandler(eng Engine, opts Options) http.Handler {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	return &handler{engine: eng, noMatch: noMatch, readiness: opts.Readiness, logger: logger}
+	return &handler{engine: eng, noMatch: noMatch, readiness: opts.Readiness, loaded: opts.Loaded, logger: logger}
 }
 
 // ServeHTTP answers one Data Plane request and logs it (FR-015). A request
@@ -85,8 +95,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// serve answers one Data Plane request: reserved endpoints first, then
-// namespace selection, resolution, and the matched mock or the no-match
+// serve answers one Data Plane request: reserved endpoints first, then the
+// loading gate, then namespace selection, resolution, and the matched mock or the no-match
 // response, recording the outcome in entry. The request body is never
 // read.
 func (h *handler) serve(w http.ResponseWriter, r *http.Request, entry *logEntry) {
@@ -95,6 +105,14 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, entry *logEntry)
 	if len(segments) > 0 && mock.IsReservedSegment(segments[0]) {
 		entry.outcome = outcomeReserved
 		serveReserved(w, r, segments, h.readiness)
+		return
+	}
+	if h.loaded != nil && !h.loaded() {
+		entry.outcome = outcomeNotReady
+		writeEngineError(w, http.StatusServiceUnavailable, errorDetail{
+			Code:    codeNotReady,
+			Message: messageNotReady,
+		})
 		return
 	}
 
