@@ -24,9 +24,15 @@ const (
 	// EnvMaxRenderedBytes caps a rendered response (response-templating
 	// FR-011).
 	EnvMaxRenderedBytes = "MOCKSERVER_MAX_RENDERED_BYTES"
+	// EnvDataAddr is the Data Plane listener address (mock-engine FR-001).
+	EnvDataAddr = "MOCKSERVER_DATA_ADDR"
+	// EnvNoMatchStatus is the status of the no-match response (mock-engine
+	// FR-008).
+	EnvNoMatchStatus = "MOCKSERVER_NO_MATCH_STATUS"
 )
 
-// Defaults of the server configuration (FR-001, FR-002).
+// Defaults of the server configuration (admin-api FR-001, FR-002;
+// mock-engine FR-001, FR-008 for DefaultDataAddr and DefaultNoMatchStatus).
 const (
 	DefaultAdminAddr          = "127.0.0.1:8081"
 	DefaultMaxBodyBytes       = 262144
@@ -37,6 +43,14 @@ const (
 	DefaultMaxResponseHeaders = 32
 	DefaultRetentionSeconds   = 86400
 	DefaultMaxRenderedBytes   = 1048576
+	DefaultDataAddr           = "127.0.0.1:8080"
+	DefaultNoMatchStatus      = 404
+)
+
+// Bounds of the no-match status (mock-engine FR-008).
+const (
+	minNoMatchStatus = 400
+	maxNoMatchStatus = 599
 )
 
 // maxQuotedValue caps how much of a rejected numeric value an error quotes.
@@ -46,6 +60,9 @@ const maxQuotedValue = 32
 type Server struct {
 	// AdminAddr is the host:port the Admin listener binds to.
 	AdminAddr string
+	// DataAddr is the host:port the Data Plane listener binds to
+	// (mock-engine FR-001).
+	DataAddr string
 	// MaxBodyBytes caps every Admin request body.
 	MaxBodyBytes int64
 	// Limits are the mock-domain maximums.
@@ -56,19 +73,25 @@ type Server struct {
 	// header values of one Data Plane response (response-templating
 	// FR-011, ADR-005).
 	MaxRenderedBytes int
+	// NoMatchStatus is the status of the Data Plane no-match response, from
+	// 400 to 599 (mock-engine FR-008).
+	NoMatchStatus int
 }
 
 // LoadServer reads the MOCKSERVER_* server variables through lookupEnv
 // (typically os.LookupEnv). An unset or empty variable takes its default.
 // Every numeric value must be a positive base-10 integer that fits its
 // field; the body limit and the rendered-size limit must not be smaller than
-// the template limit.
+// the template limit. The no-match status is an integer from 400 to 599, and
+// the Admin and Data Plane addresses must differ unless either port is 0
+// (mock-engine ADR-010).
 // All problems are reported together, each naming its variable; numeric
 // values are quoted (at most 32 bytes), the address is not.
 func LoadServer(lookupEnv func(string) (string, bool)) (Server, error) {
 	l := loader{lookupEnv: lookupEnv}
 	cfg := Server{
 		AdminAddr:    l.addr(EnvAdminAddr, DefaultAdminAddr),
+		DataAddr:     l.addr(EnvDataAddr, DefaultDataAddr),
 		MaxBodyBytes: l.positive(EnvAdminMaxBodyBytes, DefaultMaxBodyBytes, math.MaxInt64),
 		Limits: mock.Limits{
 			MaxDelayMs:         l.positive(EnvMaxDelayMs, DefaultMaxDelayMs, math.MaxInt64),
@@ -79,6 +102,11 @@ func LoadServer(lookupEnv func(string) (string, bool)) (Server, error) {
 		},
 		Retention:        time.Duration(l.positive(EnvDeletedRetention, DefaultRetentionSeconds, math.MaxInt64/int64(time.Second))) * time.Second,
 		MaxRenderedBytes: int(l.positive(EnvMaxRenderedBytes, DefaultMaxRenderedBytes, math.MaxInt)),
+		NoMatchStatus:    l.noMatchStatus(EnvNoMatchStatus, DefaultNoMatchStatus),
+	}
+	// Checked whenever both addresses are valid ("" marks a failed one).
+	if cfg.AdminAddr != "" && cfg.DataAddr != "" && sameListenAddr(cfg.AdminAddr, cfg.DataAddr) {
+		l.errs = append(l.errs, fmt.Errorf("%s must differ from %s", EnvDataAddr, EnvAdminAddr))
 	}
 	// Compared whenever both values are valid (0 marks a failed value), so
 	// this problem is reported together with any other.
@@ -138,6 +166,33 @@ func (l *loader) positive(name string, def, maxValue int64) int64 {
 		return 0
 	}
 	return n
+}
+
+// noMatchStatus reads an HTTP status from minNoMatchStatus to
+// maxNoMatchStatus.
+func (l *loader) noMatchStatus(name string, def int) int {
+	v, ok := l.value(name)
+	if !ok {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < minNoMatchStatus || n > maxNoMatchStatus {
+		l.errs = append(l.errs, fmt.Errorf("%s must be an integer from %d to %d, got %q", name, minNoMatchStatus, maxNoMatchStatus, quoted(v)))
+		return 0
+	}
+	return n
+}
+
+// sameListenAddr reports whether two valid host:port addresses name the same
+// host text and the same port. Port 0 asks for an ephemeral port, so it
+// never clashes. Different spellings of one host (localhost and 127.0.0.1)
+// are not detected: the second bind then fails (mock-engine ADR-010).
+func sameListenAddr(a, b string) bool {
+	hostA, portA, _ := net.SplitHostPort(a)
+	hostB, portB, _ := net.SplitHostPort(b)
+	pa, _ := strconv.ParseUint(portA, 10, 16)
+	pb, _ := strconv.ParseUint(portB, 10, 16)
+	return pa != 0 && pa == pb && hostA == hostB
 }
 
 // quoted cuts v to maxQuotedValue bytes for an error message.
