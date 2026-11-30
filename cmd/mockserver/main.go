@@ -15,7 +15,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -23,11 +25,13 @@ import (
 	"github.com/darkcarard/go-mock-server/internal/adapters/inbound/httpmock"
 	"github.com/darkcarard/go-mock-server/internal/adapters/outbound/clock"
 	"github.com/darkcarard/go-mock-server/internal/adapters/outbound/index"
+	"github.com/darkcarard/go-mock-server/internal/adapters/outbound/storage/embedded"
 	"github.com/darkcarard/go-mock-server/internal/adapters/outbound/storage/memory"
 	"github.com/darkcarard/go-mock-server/internal/application/admin"
 	"github.com/darkcarard/go-mock-server/internal/application/engine"
 	"github.com/darkcarard/go-mock-server/internal/config"
 	"github.com/darkcarard/go-mock-server/internal/domain/auth"
+	"github.com/darkcarard/go-mock-server/internal/ports"
 )
 
 func main() {
@@ -42,10 +46,13 @@ func main() {
 }
 
 // run wires and serves the Admin API and the Data Plane until ctx ends. It
-// returns 1 when the configuration is invalid or an address cannot be
-// bound, without ever writing a key value, and 0 after shutdown, including
-// when in-flight requests outlived the shutdown budget (logged as a
-// warning). Every line on stderr is a JSON log record.
+// opens the store before binding, loads it once both listeners are bound,
+// and serves behind a loading gate until then (embedded-storage ADR-007).
+// It returns 1 when the configuration is invalid, the store cannot be
+// opened or loaded, or an address cannot be bound, without ever writing a
+// key value, and 0 after shutdown, including when in-flight requests
+// outlived the shutdown budget (logged as a warning). Every line on stderr
+// is a JSON log record.
 func run(ctx context.Context, lookupEnv func(string) (string, bool), readFile func(string) ([]byte, error), stderr io.Writer) int {
 	return runWith(ctx, lookupEnv, readFile, stderr, runOptions{budget: shutdownTimeout})
 }
@@ -57,6 +64,12 @@ type runOptions struct {
 	// onShutdown, when set, runs once the Data Plane listener is closed
 	// during shutdown, with the readiness reported at that moment.
 	onShutdown func(ready bool)
+	// beforeLoad, when set, runs once both listeners are bound and before
+	// the store is loaded, so tests can observe the loading gate.
+	beforeLoad func()
+	// afterLoad, when set, runs once the store loaded and before the server
+	// is marked loaded, so tests can start a shutdown in between.
+	afterLoad func()
 }
 
 // server is one listener with its handler.
@@ -93,22 +106,31 @@ func runWith(ctx context.Context, lookupEnv func(string) (string, bool), readFil
 		return fail(fmt.Errorf("generating the cursor key: %w", err))
 	}
 
-	// The index is loaded before either listener is bound, so readiness can
-	// be reported as soon as both are (mock-engine ADR-004).
-	repo := memory.New()
-	idx := index.New()
-	if err := engine.RebuildIndex(ctx, repo, idx, clock.System{}.Now()); err != nil {
+	repo, store, err := openStore(cfg)
+	if err != nil {
 		return fail(err)
 	}
+	if store != nil {
+		defer func() {
+			if err := store.Close(); err != nil {
+				logger.Error("closing the store failed", slog.String("error", err.Error()))
+			}
+		}()
+	}
+
+	idx := index.New()
 	svc := admin.NewService(repo, idx, clock.System{}, rand.Reader, admin.Config{
 		Limits:    cfg.Limits,
 		Retention: cfg.Retention,
 		CursorKey: cursorKey,
 	})
-	adminHandler := httpadmin.NewHandler(svc, keyring, httpadmin.Options{MaxBodyBytes: cfg.MaxBodyBytes, Logger: logger})
+	// Both handlers answer 503 not_ready until the store is loaded
+	// (embedded-storage FR-007); readiness is set only then.
+	var loaded atomic.Bool
+	adminHandler := httpadmin.NewHandler(svc, keyring, httpadmin.Options{MaxBodyBytes: cfg.MaxBodyBytes, Logger: logger, Loaded: loaded.Load})
 	eng := engine.NewService(idx, clock.System{}, clock.Sleeper{}, clock.Random{}, engine.Config{MaxRenderedBytes: cfg.MaxRenderedBytes})
 	var readiness httpmock.Readiness
-	dataHandler := httpmock.NewHandler(eng, httpmock.Options{NoMatchStatus: cfg.NoMatchStatus, Logger: logger, Readiness: &readiness})
+	dataHandler := httpmock.NewHandler(eng, httpmock.Options{NoMatchStatus: cfg.NoMatchStatus, Logger: logger, Readiness: &readiness, Loaded: loaded.Load})
 
 	adminLn, err := net.Listen("tcp", cfg.AdminAddr)
 	if err != nil {
@@ -121,7 +143,46 @@ func runWith(ctx context.Context, lookupEnv func(string) (string, bool), readFil
 	}
 	logger.Info("admin API listening", slog.String("addr", adminLn.Addr().String()))
 	logger.Info("data plane listening", slog.String("addr", dataLn.Addr().String()))
-	readiness.Set(true)
+
+	// Loading runs while the listeners serve, then the same goroutine runs
+	// the purge loop. A failed load stops the servers; a shutdown cancels
+	// both and waits for them before readiness is cleared, so a late load
+	// never reports ready during the drain and no purge pass runs while the
+	// servers shut down.
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+	background := make(chan struct{})
+	var loadFailed atomic.Bool
+	go func() {
+		defer close(background)
+		if opts.beforeLoad != nil {
+			opts.beforeLoad()
+		}
+		n, err := loadStore(runCtx, store, repo, idx)
+		if err != nil {
+			// Only a load cut short by the shutdown is not a failure.
+			if !errors.Is(err, context.Canceled) || runCtx.Err() == nil {
+				logger.Error("mockserver failed", slog.String("error", err.Error()))
+				loadFailed.Store(true)
+			}
+			cancelRun()
+			return
+		}
+		if opts.afterLoad != nil {
+			opts.afterLoad()
+		}
+		if runCtx.Err() != nil {
+			return // the shutdown began: never report a late load as ready
+		}
+		loaded.Store(true)
+		readiness.Set(true)
+		logStorageLoaded(logger, cfg, n)
+		runPurgeLoop(runCtx, svc, cfg.PurgeInterval, logger)
+	}()
+	stopBackground := func() {
+		cancelRun()
+		<-background
+	}
 
 	var dataHook func()
 	if opts.onShutdown != nil {
@@ -131,21 +192,77 @@ func runWith(ctx context.Context, lookupEnv func(string) (string, bool), readFil
 		{name: "admin API", ln: adminLn, handler: adminHandler},
 		{name: "data plane", ln: dataLn, handler: dataHandler, hook: dataHook},
 	}
-	return serveAll(ctx, logger, &readiness, servers, opts.budget)
+	code := serveAll(runCtx, logger, &readiness, servers, opts.budget, stopBackground)
+	if loadFailed.Load() {
+		return 1
+	}
+	return code
+}
+
+// openStore opens the store cfg selects: the embedded store in the data
+// directory, or a memory repository. It returns the embedded store too, nil
+// in memory mode, so the caller can load and close it. Open errors name
+// MOCKSERVER_DATA_DIR and the directory (embedded-storage FR-003, FR-005,
+// FR-006).
+func openStore(cfg config.Server) (ports.MockRepository, *embedded.Repository, error) {
+	if cfg.Storage == config.StorageMemory {
+		return memory.New(), nil, nil
+	}
+	store, err := embedded.Open(cfg.DataDir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", config.EnvDataDir, err)
+	}
+	return store, store, nil
+}
+
+// loadStore loads the embedded store, when there is one, and rebuilds the
+// index from the repository. It returns how many mocks the store held, in
+// any state.
+func loadStore(ctx context.Context, store *embedded.Repository, repo ports.MockRepository, idx *index.Index) (int, error) {
+	n := 0
+	if store != nil {
+		var err error
+		if n, err = store.Load(ctx); err != nil {
+			return 0, err
+		}
+	}
+	if err := engine.RebuildIndex(ctx, repo, idx, clock.System{}.Now()); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// logStorageLoaded writes the startup report (embedded-storage FR-009): the
+// mode, the absolute data directory in embedded mode, and the number of
+// mocks loaded.
+func logStorageLoaded(logger *slog.Logger, cfg config.Server, n int) {
+	attrs := []slog.Attr{slog.String("mode", string(cfg.Storage))}
+	if cfg.Storage == config.StorageEmbedded {
+		dir, err := filepath.Abs(cfg.DataDir)
+		if err != nil {
+			dir = cfg.DataDir
+		}
+		attrs = append(attrs, slog.String("data_dir", dir))
+	}
+	attrs = append(attrs, slog.Int("mocks", n))
+	logger.LogAttrs(context.Background(), slog.LevelInfo, "storage loaded", attrs...)
 }
 
 // serveAll serves every server until ctx ends or one of them fails. Then it
-// clears readiness, so /_mockserver/readyz answers 503 while the servers
-// drain, and shuts them all down concurrently, each within budget
-// (mock-engine FR-002, ADR-007). It returns the exit code: 1 when a server
+// calls beforeShutdown (when set) and clears readiness, so
+// /_mockserver/readyz answers 503 while the servers drain, and shuts them
+// all down concurrently, each within budget (mock-engine FR-002, ADR-007). It returns the exit code: 1 when a server
 // failed, 0 otherwise, also when the budget ran out (logged as a warning).
-func serveAll(ctx context.Context, logger *slog.Logger, readiness *httpmock.Readiness, servers []server, budget time.Duration) int {
+func serveAll(ctx context.Context, logger *slog.Logger, readiness *httpmock.Readiness, servers []server, budget time.Duration, beforeShutdown func()) int {
 	serveCtx, stopServing := context.WithCancel(context.Background())
 	defer stopServing()
 	go func() {
 		select {
 		case <-ctx.Done():
 		case <-serveCtx.Done():
+		}
+		if beforeShutdown != nil {
+			beforeShutdown()
 		}
 		readiness.Set(false)
 		stopServing()
