@@ -102,7 +102,7 @@ Times are RFC 3339 with nanoseconds, in UTC. Unknown members are an error, so a 
 - `meta`: key `format_version`, value the decimal storage format version (`1`).
 - `mocks`: mock ID → record.
 
-A new file is initialized with both buckets and version `1` in one transaction. A file without `meta`, or whose `format_version` is not `1`, is not read further (ADR-004, ADR-005).
+A new file is initialized with both buckets and version `1` in one transaction. A file that holds no data is treated as new and initialized the same way: an empty file, or a bbolt file without any bucket (left by a first start that stopped before it wrote its buckets). A file with any bucket but no `meta`, or whose `format_version` is not `1`, is not read further (ADR-004, ADR-005).
 
 ### Configuration
 
@@ -180,9 +180,10 @@ func (s *Service) Purge(ctx context.Context) (PurgeResult, error)
 
 ```go
 // Open prepares the store in dir: it creates dir (0700) when missing,
-// creates and initializes mocks.db when missing, and otherwise checks that
-// the file is readable and of a supported format version without changing
-// it. It holds the file's exclusive lock until Close.
+// creates and initializes mocks.db when missing, empty or without any
+// bucket (none of these holds data), and otherwise checks that the file is
+// readable and of a supported format version without changing it. It holds
+// the file's exclusive lock until Close.
 func Open(dir string) (*Repository, error)
 
 // Load reads every record into the cache. It never writes. It fails with an
@@ -245,7 +246,7 @@ type UnsupportedVersionError struct{ Found string; Supported []int }
 | Invalid `MOCKSERVER_STORAGE`, `MOCKSERVER_DATA_DIR` empty, invalid `MOCKSERVER_PURGE_INTERVAL_SECONDS` | `config.LoadServer` | Exit `1`, error names the variable; reported with every other configuration problem. |
 | Data directory cannot be created, read or written | `embedded.Open` | Exit `1` before binding: `MOCKSERVER_DATA_DIR <dir>: <cause>`. |
 | File locked by another process | `embedded.Open` | Exit `1` before binding: `data directory <dir> is in use by another mockserver process` (`ErrInUse`). |
-| File not a bbolt database, damaged meta, missing `meta` bucket | `embedded.Open` | Exit `1` before binding: `data directory <dir>: stored data cannot be read: <cause>` (`ErrUnreadable`); nothing written. |
+| File not a bbolt database, damaged meta, buckets present but `meta` missing | `embedded.Open` | Exit `1` before binding: `data directory <dir>: stored data cannot be read: <cause>` (`ErrUnreadable`); nothing written. |
 | Format version other than `1` | `embedded.Open` | Exit `1` before binding: `data directory <dir>: storage format version <v> is not supported (supported: 1)`. |
 | A record cannot be decoded or rebuilt | `embedded.Load` | Listeners shut down, exit `1`: `ErrUnreadable` naming the mock ID; nothing written. |
 | A `Save` transaction fails | `embedded.Save` → `admin.Service` | Storage failure: `500 internal`, cause logged at error level by `httpadmin`; cache and index unchanged (AC-009). |
@@ -312,7 +313,7 @@ AC-018 needs a load that has not finished yet: `runWith` takes a test hook that 
 
 ### ADR-005: Validate read-only, then open for writing
 - **Context:** FR-006 forbids changing unreadable data; FR-005 forbids two processes on one directory, and a killed process must not leave a stale lock.
-- **Decision:** `Open` first opens an existing `mocks.db` read-only (shared lock, 500 ms timeout) and checks the `meta` bucket and version; only then does it close it and reopen it read-write (exclusive lock, 500 ms timeout). A lock timeout is `ErrInUse`. Records are decoded by `Load`, which only reads. bbolt locks with `flock`, which the kernel releases when the holding process dies.
+- **Decision:** `Open` first opens an existing `mocks.db` read-only (shared lock, 500 ms timeout) and checks the `meta` bucket and version (a file without any bucket holds no data and passes, to be initialized as new); only then does it close it and reopen it read-write (exclusive lock, 500 ms timeout). A lock timeout is `ErrInUse`. Records are decoded by `Load`, which only reads. bbolt locks with `flock`, which the kernel releases when the holding process dies.
 - **Consequences:** Damaged or unsupported files are never opened for writing. A process that grabs the lock between the two opens makes the second open fail with `ErrInUse`, which is the correct outcome. Startup pays for two opens, a few milliseconds.
 
 ### ADR-006: Purge through the Admin write mutex, in batches

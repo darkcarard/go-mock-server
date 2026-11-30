@@ -4,7 +4,7 @@
   "description": "Durable local storage of mocks with no external services: mocks survive restarts, the index is rebuilt before readiness, and expired and retention-ended mocks are purged in the background.",
   "created_at": "2026-11-30T15:08:08.262132189Z",
   "created_by": "agent claude-code",
-  "phase": "plan-approved",
+  "phase": "plan-drafting",
   "approvals": {
     "functional": {
       "hash": "sha256:ce8710885a1e6fd8497211dbfbe66d8712ab5c9193e1b3623459e1498631047e",
@@ -61,12 +61,12 @@
       "at": "2026-11-30T17:48:18.12798991Z"
     },
     "technical": {
-      "hash": "sha256:8fd96dd6d47f99f33c271d5e924d8194400ae7472471ee233418b98cba6ca03f",
+      "hash": "sha256:fda34d8bd5616ce895c69c67e5a100b6173a7843a5beb61eab432d970e225fa1",
       "source_hashes": {
         "functional": "sha256:ce8710885a1e6fd8497211dbfbe66d8712ab5c9193e1b3623459e1498631047e"
       },
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
-      "at": "2026-11-30T17:45:52.146908783Z",
+      "at": "2026-11-30T20:52:03.978677079Z",
       "ids": [
         "ADR-001",
         "ADR-002",
@@ -80,6 +80,177 @@
       ]
     }
   },
+  "groups": [
+    {
+      "id": "G1",
+      "status": "approved",
+      "base_sha": "fe1551a4c27dfee391f4cee355e22b568529fa34",
+      "commit_sha": "c0993b28f0abca8c7073177a7c1953e27498fe96",
+      "tasks": [
+        {
+          "id": "T1.1",
+          "status": "done",
+          "checkpoint_sha": "daaa0b01882f3f769bd5c26a3458e1c190d0a9f5",
+          "summary": "mock.Snapshot, (*Mock).Snapshot and FromSnapshot (revalidates structure against no maximums, recomputes expiry) plus SnapshotError/ErrInvalidSnapshot, with a round-trip test over every constructor and transition"
+        },
+        {
+          "id": "T1.2",
+          "status": "done",
+          "checkpoint_sha": "1f7f5bbe0a5dca0f87943ce7547bc637c53b91bd",
+          "summary": "(*Mock).Purgeable: expired (deleted or not) or deleted at/after purge_at; table test over every state"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 471ms]\nlint:       passed  [go vet ./..., 168ms]\ntest:       passed  [go test -race ./..., 6.997s]\n"
+    },
+    {
+      "id": "G2",
+      "status": "approved",
+      "base_sha": "c0993b28f0abca8c7073177a7c1953e27498fe96",
+      "commit_sha": "9232c428edb08944b60bf6da4688c847c1e32d80",
+      "tasks": [
+        {
+          "id": "T2.1",
+          "status": "done",
+          "checkpoint_sha": "c52f79c24e8fdcf021556cc01c5b2438646b3d23",
+          "summary": "MockRepository.Purge and MockIndex.Remove on the ports; memory Purge removes up to limit purgeable mocks in listing order under one lock; index Remove shares a publish helper with Apply"
+        },
+        {
+          "id": "T2.2",
+          "status": "done",
+          "checkpoint_sha": "38ffcd2b1fc6e338b51b9054146cce0e3ff5dcab",
+          "summary": "Memory Purge tests: AC-021 population removes exactly the expired and retention-ended mocks, limit takes the first in listing order, a restored mock survives, bad limit and cancellation fail without removing"
+        },
+        {
+          "id": "T2.3",
+          "status": "done",
+          "checkpoint_sha": "b92313bc9e0651f2311e2a920e9fe769d5a0c911",
+          "summary": "Index Remove tests (removed IDs gone, others kept, unknown IDs keep the snapshot, old snapshots immutable, concurrent readers see all or none of a call) and BenchmarkResolve_DuringPurge (~110 ns/op)"
+        },
+        {
+          "id": "T2.4",
+          "status": "done",
+          "checkpoint_sha": "e4e595795b7c769c12985b4e42afd7a746a9b243",
+          "summary": "Test fakes implement Purge and Remove: admin fakeRepo purges like the memory repository (with failPurgeAfter and recorded limits), admin fakeIndex records Remove calls, engine fakes implement both"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 288ms]\nlint:       passed  [go vet ./..., 77ms]\ntest:       passed  [go test -race ./..., 212ms]\n"
+    },
+    {
+      "id": "G3",
+      "status": "approved",
+      "base_sha": "9232c428edb08944b60bf6da4688c847c1e32d80",
+      "commit_sha": "620f198beccffe682193837e2de19cf38bcec8c6",
+      "tasks": [
+        {
+          "id": "T3.1",
+          "status": "done",
+          "checkpoint_sha": "c3105f79bc964abac023419d1c8bec19ee855262",
+          "summary": "Service.Purge removes purgeable mocks in batches of 1,000 under the write mutex, drops them from the index and counts expired vs deleted; tests cover AC-021, AC-022 (incl. concurrent restore), batching, failure and cancellation"
+        },
+        {
+          "id": "T3.2",
+          "status": "done",
+          "checkpoint_sha": "a35d55acbd5ed582a91807cfe2c17e6bc57be74f",
+          "summary": "TestCreateMock_StorageFailure_NothingIndexedAndRetrySucceeds: failed Save leaves index and listing empty; retry succeeds and indexes (AC-009)"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 283ms]\nlint:       passed  [go vet ./..., 78ms]\ntest:       passed  [go test -race ./..., 1.325s]\n"
+    },
+    {
+      "id": "G4",
+      "status": "approved",
+      "base_sha": "620f198beccffe682193837e2de19cf38bcec8c6",
+      "commit_sha": "1905f2a79ba9320beff211459097660373fd09cf",
+      "tasks": [
+        {
+          "id": "T4.1",
+          "status": "done",
+          "checkpoint_sha": "a99909365e2426570eb8eafcec9221f9dbd97082",
+          "summary": "Require go.etcd.io/bbolt v1.5.0; JSON record codec (encoding/json/v2, unknown members rejected, required members checked, UTC times, named body kinds) with round-trip and invalid-record tests"
+        },
+        {
+          "id": "T4.2",
+          "status": "done",
+          "checkpoint_sha": "f5829ba618ef590058457eb285400ac346a41421",
+          "summary": "Open: creates dir 0700 and mocks.db 0600 (format 1), validates existing files read-only first, ErrInUse on lock timeout, ErrUnreadable for damage, UnsupportedVersionError for newer versions; damaged/newer files left byte-for-byte unchanged; Close; bbolt now a direct dependency",
+          "undeclared": [
+            "go.mod",
+            "go.sum"
+          ]
+        },
+        {
+          "id": "T4.3",
+          "status": "done",
+          "checkpoint_sha": "77b5b6e75dc719ecd317a3ca6fc2aa6a979cd2ee",
+          "summary": "Load (read-only, ErrUnreadable naming the key), cache-served Get/FindByShape/List, Save as one fsynced bbolt transaction then cache, injected-failure hook; open.go: atomic loaded flag and no write when reopening an initialized file",
+          "undeclared": [
+            "internal/adapters/outbound/storage/embedded/open.go"
+          ]
+        },
+        {
+          "id": "T4.4",
+          "status": "done",
+          "checkpoint_sha": "58602484f00c2643f7004b4bf8c5ccf13363f0d5",
+          "summary": "Embedded Purge: selects purgeable stored mocks in listing order up to limit, deletes them in one fsynced transaction, then from the cache; Save rejects nil mocks; tests for AC-021 after reopen, limit, failure, and NFR-004 (10 cycles of 10k stay at 16 MiB)"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 313ms]\nlint:       passed  [go vet ./..., 87ms]\ntest:       passed  [go test -race ./..., 6.468s]\n"
+    },
+    {
+      "id": "G5",
+      "status": "pending",
+      "tasks": [
+        {
+          "id": "T5.1",
+          "status": "pending"
+        },
+        {
+          "id": "T5.2",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "G6",
+      "status": "pending",
+      "tasks": [
+        {
+          "id": "T6.1",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "G7",
+      "status": "pending",
+      "tasks": [
+        {
+          "id": "T7.1",
+          "status": "pending"
+        },
+        {
+          "id": "T7.2",
+          "status": "pending"
+        },
+        {
+          "id": "T7.3",
+          "status": "pending"
+        },
+        {
+          "id": "T7.4",
+          "status": "pending"
+        }
+      ]
+    }
+  ],
   "current": {},
-  "updated_at": "2026-11-30T17:48:18.133239737Z"
+  "run_id": "20261130-174838-aa0e",
+  "worktree": ".sdd/worktrees/embedded-storage",
+  "branch": "sdd/embedded-storage",
+  "checkpoint_sha": "1905f2a79ba9320beff211459097660373fd09cf",
+  "updated_at": "2026-11-30T20:52:03.984017565Z"
 }
