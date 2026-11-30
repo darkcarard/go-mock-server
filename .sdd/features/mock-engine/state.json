@@ -4,7 +4,7 @@
   "description": "Data Plane HTTP engine: routing index, namespace selection, matching, templated responses, delays, TTL expiry and the default 404.",
   "created_at": "2026-11-27T15:34:28.841141633Z",
   "created_by": "agent claude-code",
-  "phase": "plan-approved",
+  "phase": "validated",
   "approvals": {
     "functional": {
       "hash": "sha256:495ec23ef5275625540eb44f7422f3e63a0e531d3a70b7070538dffdcd392b43",
@@ -119,6 +119,268 @@
       ]
     }
   },
+  "groups": [
+    {
+      "id": "G1",
+      "status": "approved",
+      "base_sha": "d0b12c7a01f10ab136a1af2a82c51d2e5085e344",
+      "commit_sha": "13a0dda4ff6fe44eca80ea4c8429a6f934589421",
+      "tasks": [
+        {
+          "id": "T1.1",
+          "status": "done",
+          "checkpoint_sha": "83a3d391ca85d51acd1e03618f63e941bf6b64b5",
+          "summary": "ParsePath rejects paths whose first segment is _mockserver; adds ReservedPrefix and IsReservedSegment with tests for AC-045/AC-046"
+        }
+      ],
+      "verification": "build:      passed  [go build ./..., 285ms]\nlint:       passed  [go vet ./..., 155ms]\ntest:       passed  [go test -race ./..., 7.219s]\n"
+    },
+    {
+      "id": "G2",
+      "status": "approved",
+      "base_sha": "13a0dda4ff6fe44eca80ea4c8429a6f934589421",
+      "commit_sha": "7069bedd6642cdf6745b476609430687add1ce44",
+      "tasks": [
+        {
+          "id": "T2.1",
+          "status": "done",
+          "checkpoint_sha": "328f5aeb8d150e73544b4c83440c5128038a26ac",
+          "summary": "Declare ports.MockIndex (Apply, Candidates; no context per ADR-003), ports.Sleeper and ports.Random",
+          "undeclared": [
+            ".sdd/features/mock-engine/reviews/G1.md"
+          ]
+        }
+      ],
+      "verification": "build:      passed  [go build ./..., 286ms]\nlint:       passed  [go vet ./..., 135ms]\ntest:       passed  [go test -race ./..., 6.937s]\n"
+    },
+    {
+      "id": "G3",
+      "status": "approved",
+      "base_sha": "7069bedd6642cdf6745b476609430687add1ce44",
+      "commit_sha": "1253d4086f08731053d564f77339202e82a052a1",
+      "tasks": [
+        {
+          "id": "T3.1",
+          "status": "done",
+          "checkpoint_sha": "5b48e6a692e8c39d8d0b264372885ab900c3319e",
+          "summary": "engine.Service with NewService and Resolve (index candidates → mock.Select at Clock.Now), port fakes, tests for AC-016, AC-019, absent/deleted mocks and cancellation",
+          "undeclared": [
+            ".sdd/features/mock-engine/reviews/G2.md"
+          ]
+        },
+        {
+          "id": "T3.2",
+          "status": "done",
+          "checkpoint_sha": "a44c7dfd2f17b982a735166862325f88b09d9617",
+          "summary": "engine.Render combines path params and request attributes into template.Values and renders within MaxRenderedBytes; tests for values, missing value, size limit and buffer reuse"
+        },
+        {
+          "id": "T3.3",
+          "status": "done",
+          "checkpoint_sha": "9efb850a492cc4b59f4ce62b8283e9775809ac7b",
+          "summary": "engine.DelayFor (none, fixed, inclusive uniform range) and Wait through the Sleeper; tests for AC-036, AC-037 and cancellation"
+        },
+        {
+          "id": "T3.4",
+          "status": "done",
+          "checkpoint_sha": "1dbd8a6b271d38e434c87fde7e81b50b779584eb",
+          "summary": "engine.RebuildIndex lists active mocks at now and applies them in one call; repository errors wrapped with nothing applied"
+        },
+        {
+          "id": "T3.5",
+          "status": "done",
+          "checkpoint_sha": "4c19e542392845f79e34970aa095dc74365adf39",
+          "summary": "admin.NewService takes a ports.MockIndex (nil = no Data Plane); save applies the saved mocks after a successful Save; all callers pass nil for now"
+        },
+        {
+          "id": "T3.6",
+          "status": "done",
+          "checkpoint_sha": "c3d539d601e2b44222cae83a1d246a405e2dfa2a",
+          "summary": "Fake index in admin tests; tests that create, update, delete, restore, lock and bulk delete apply the saved mocks after the save, and failed saves leave the index unchanged (AC-040..043)"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 302ms]\nlint:       passed  [go vet ./..., 73ms]\ntest:       passed  [go test -race ./..., 192ms]\n"
+    },
+    {
+      "id": "G4",
+      "status": "approved",
+      "base_sha": "1253d4086f08731053d564f77339202e82a052a1",
+      "commit_sha": "05edeb521f9e7d8a340e1a99ff98ba8022e0bc55",
+      "tasks": [
+        {
+          "id": "T4.1",
+          "status": "done",
+          "checkpoint_sha": "4b8ba706a6e9744855568a24026500ccda4c4542",
+          "summary": "index.Index: copy-on-write segment tries per namespace and method behind atomic.Pointer; Apply upserts, removes deleted and moves mocks; Candidates walks static and parameter branches; tests incl. AC-016, AC-018, snapshot immutability and concurrency"
+        },
+        {
+          "id": "T4.2",
+          "status": "done",
+          "checkpoint_sha": "95241dd4fad9104a1abbc1b0083bc578a9beb6cb",
+          "summary": "Index benchmarks: resolve over 10k mocks in 100 namespaces (~0.3 µs/op), Apply with 10k mocks in one key (~2.2 ms/op), resolve during 100 writes/s"
+        },
+        {
+          "id": "T4.3",
+          "status": "done",
+          "checkpoint_sha": "fcf887c96d1f4dbcafcdf336f48ae08b67ac857c",
+          "summary": "clock.Sleeper (timer + select on ctx.Done, ctx.Err for an ended context) and clock.Random (math/rand/v2); tests for AC-038, zero/negative and ended-context cases"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 301ms]\nlint:       passed  [go vet ./..., 98ms]\ntest:       passed  [go test -race ./..., 1.525s]\n"
+    },
+    {
+      "id": "G5",
+      "status": "approved",
+      "base_sha": "05edeb521f9e7d8a340e1a99ff98ba8022e0bc55",
+      "commit_sha": "60a11e6b8e681c7db79ebf233616d3f54a6ac725",
+      "tasks": [
+        {
+          "id": "T5.1",
+          "status": "done",
+          "checkpoint_sha": "ecd04759a1179ee2f051200565d7a4856384b1ab",
+          "summary": "httpmock engine JSON writer (application/json, no-store, pinned error envelope) and atomic Readiness flag, with tests"
+        },
+        {
+          "id": "T5.2",
+          "status": "done",
+          "checkpoint_sha": "0ccccd689bb96d706cdcb5b611a6e8e0278ec05f",
+          "summary": "serveReserved: GET healthz/readyz, 405 Allow GET for other methods, 404 not_found for other reserved paths, namespace header ignored; tests AC-047..AC-052"
+        },
+        {
+          "id": "T5.3",
+          "status": "done",
+          "checkpoint_sha": "5bdfe4340cc32c2aa05dc7472129ff80122f9033",
+          "summary": "Request decoding: requestSegments (normalize then percent-decode per segment), requestNamespace (default, first value, field error), requestAttrs (first header/query values verbatim, query parsed once)"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 278ms]\nlint:       passed  [go vet ./..., 72ms]\ntest:       passed  [go test -race ./..., 73ms]\n"
+    },
+    {
+      "id": "G6",
+      "status": "approved",
+      "base_sha": "60a11e6b8e681c7db79ebf233616d3f54a6ac725",
+      "commit_sha": "5ae690838cfdf7b3e142a9328327592e64fdab58",
+      "tasks": [
+        {
+          "id": "T6.1",
+          "status": "done",
+          "checkpoint_sha": "4543a41fc8330cb7079ae2a5631eee184a0ced54",
+          "summary": "Data Plane handler: reserved routing first, namespace selection (400 invalid_namespace), resolution through the engine, configurable no-match response; tests AC-007..015, 017, 020, 030, 031 plus handler-level AC-047/AC-052"
+        },
+        {
+          "id": "T6.2",
+          "status": "done",
+          "checkpoint_sha": "c83515ef62dec1283f5ec1374b0852a52bf44d16",
+          "summary": "Matched responses (declared headers in order, Content-Type default, static body via io.WriteString without copy through new mock.Response.RenderHeaders) and 500 render_failed/response_too_large without delay; tests AC-021..029, 033..035, 053, 054. Also touches domain render.go/response_test.go and engine render.go/render_test.go (user-approved)",
+          "undeclared": [
+            "internal/application/engine/render.go",
+            "internal/application/engine/render_test.go",
+            "internal/domain/mock/render.go",
+            "internal/domain/mock/response_test.go"
+          ]
+        },
+        {
+          "id": "T6.3",
+          "status": "done",
+          "checkpoint_sha": "b9a1817c4c5dfa49144849e3b58759bf044a21c1",
+          "summary": "Handler applies the mock delay after rendering: per-request write deadline (delay + 30 s, ErrNotSupported ignored), Wait, nothing written when the client leaves, resolved response kept when the mock changes; tests AC-036, AC-038, AC-044"
+        },
+        {
+          "id": "T6.4",
+          "status": "done",
+          "checkpoint_sha": "fde028b05ba1fb018dd95a02606cb970b8632ae9",
+          "summary": "One structured access log record per Data Plane request (namespace, method, normalized path, mock ID, status, outcome, duration; no header values, query or body); client_gone without status; statusWriter unwraps for deadlines; tests AC-055, AC-056"
+        },
+        {
+          "id": "T6.5",
+          "status": "done",
+          "checkpoint_sha": "cec5d24a066e1487fdf6dc70f55d21d37f43117b",
+          "summary": "Handler benchmarks: templated 1 KiB body with 5 placeholders over 10k mocks (~0.36 µs/op, 16 allocs) and static 1 KiB body in parallel (~0.18 µs/op, 8 allocs)"
+        },
+        {
+          "id": "T6.6",
+          "status": "done",
+          "checkpoint_sha": "4aa12843d490849e71ebcb490c941855801082fb",
+          "summary": "Admin API tests: create and update with /_mockserver paths answer 400 invalid_mock with a path field, nothing stored or changed (AC-045)"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 289ms]\nlint:       passed  [go vet ./..., 73ms]\ntest:       passed  [go test -race ./..., 1.333s]\n"
+    },
+    {
+      "id": "G7",
+      "status": "approved",
+      "base_sha": "5ae690838cfdf7b3e142a9328327592e64fdab58",
+      "commit_sha": "261d7564440c213beb8b3c8c8b96bdba668fc997",
+      "tasks": [
+        {
+          "id": "T7.1",
+          "status": "done",
+          "checkpoint_sha": "274e58c6f7b155938b514dc70bb2667281b8dfe3",
+          "summary": "config: MOCKSERVER_DATA_ADDR (default 127.0.0.1:8080) and MOCKSERVER_NO_MATCH_STATUS (404, 400–599), with the Admin/Data address clash check skipping port 0; all reported with the other problems"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 302ms]\nlint:       passed  [go vet ./..., 106ms]\ntest:       passed  [go test -race ./..., 1.552s]\n"
+    },
+    {
+      "id": "G8",
+      "status": "approved",
+      "base_sha": "261d7564440c213beb8b3c8c8b96bdba668fc997",
+      "commit_sha": "90ab160c66c868881232b2bfc1ce0fc362dbeb31",
+      "tasks": [
+        {
+          "id": "T8.1",
+          "status": "done",
+          "checkpoint_sha": "f0b42793fcc61fbeb31955e894533fca94fead84",
+          "summary": "serveWith takes a server name for errors and gives handlers a BaseContext cancelled with cause errShutdownTimedOut when the budget runs out, before Close; main.go call site updated for the new signature",
+          "undeclared": [
+            "cmd/mockserver/main.go"
+          ]
+        },
+        {
+          "id": "T8.2",
+          "status": "done",
+          "checkpoint_sha": "f4fb3c1896814c3bdc24ef078c17987e8cf48d38",
+          "summary": "run wires repo, index (rebuilt before binding), admin and engine services and the httpmock handler; binds Admin then Data Plane (closing Admin and naming MOCKSERVER_DATA_ADDR on failure), sets readiness, clears it on the signal and shuts both servers down concurrently",
+          "undeclared": [
+            "cmd/mockserver/mockserver"
+          ]
+        },
+        {
+          "id": "T8.3",
+          "status": "done",
+          "checkpoint_sha": "a8ba5998c72d67932f7d66837978adbf22394ca6",
+          "summary": "Binary integration tests for the Data Plane: default 127.0.0.1:8080 and 0.0.0.0:9090, listener separation, rendered body, fixed delay, undelayed parallel request, create/delete visibility, healthz/readyz, in-flight request during shutdown, Data Plane config failures; admin-api IDs in this file qualified",
+          "undeclared": [
+            "cmd/mockserver/mockserver"
+          ]
+        },
+        {
+          "id": "T8.4",
+          "status": "done",
+          "checkpoint_sha": "aa3729734f464da19370488741bc5f2abde2bfc1",
+          "summary": "In-process load tests for NFR-002 (resolution p99 under 100 Admin writes/s over 10,000 mocks), NFR-004 (1,000 concurrent 500 ms delays, never early) and NFR-005 (10,000 disconnected waits released; 2,000 under -race), thresholds asserted with MOCKSERVER_CI_REFERENCE=1 and no -race"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 270ms]\nlint:       passed  [go vet ./..., 78ms]\ntest:       passed  [go test -race ./..., 1.54s]\n"
+    }
+  ],
   "current": {},
-  "updated_at": "2026-11-27T16:46:04.654418842Z"
+  "run_id": "20261127-164646-5221",
+  "worktree": ".sdd/worktrees/mock-engine",
+  "branch": "sdd/mock-engine",
+  "checkpoint_sha": "90ab160c66c868881232b2bfc1ce0fc362dbeb31",
+  "validated_sha": "90ab160c66c868881232b2bfc1ce0fc362dbeb31",
+  "merged": {
+    "into": "main",
+    "sha": "fc7ca4d87162f61a8cfc7eaa2cbc59a0b3ec545f",
+    "by": "user:1944688+darkcarard@users.noreply.github.com",
+    "at": "2026-11-30T09:55:05.848102362-05:00"
+  },
+  "updated_at": "2026-11-30T14:55:05.897865188Z"
 }
