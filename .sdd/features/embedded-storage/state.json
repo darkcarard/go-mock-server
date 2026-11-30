@@ -4,7 +4,7 @@
   "description": "Durable local storage of mocks with no external services: mocks survive restarts, the index is rebuilt before readiness, and expired and retention-ended mocks are purged in the background.",
   "created_at": "2026-11-30T15:08:08.262132189Z",
   "created_by": "agent claude-code",
-  "phase": "plan-drafting",
+  "phase": "implementing",
   "approvals": {
     "functional": {
       "hash": "sha256:ce8710885a1e6fd8497211dbfbe66d8712ab5c9193e1b3623459e1498631047e",
@@ -52,13 +52,13 @@
       ]
     },
     "plan": {
-      "hash": "sha256:a2962cefa4d4aa323bab59cd140808c80f31dfbed810ab691cf021e50a8c2269",
+      "hash": "sha256:841323f4db6dd07bab227bf17e1afc3905c1c0ad33e00bded0707c127ef8e700",
       "source_hashes": {
         "functional": "sha256:ce8710885a1e6fd8497211dbfbe66d8712ab5c9193e1b3623459e1498631047e",
-        "technical": "sha256:8fd96dd6d47f99f33c271d5e924d8194400ae7472471ee233418b98cba6ca03f"
+        "technical": "sha256:fda34d8bd5616ce895c69c67e5a100b6173a7843a5beb61eab432d970e225fa1"
       },
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
-      "at": "2026-11-30T17:48:18.12798991Z"
+      "at": "2026-11-30T20:52:35.489527985Z"
     },
     "technical": {
       "hash": "sha256:fda34d8bd5616ce895c69c67e5a100b6173a7843a5beb61eab432d970e225fa1",
@@ -252,5 +252,5 @@
   "worktree": ".sdd/worktrees/embedded-storage",
   "branch": "sdd/embedded-storage",
   "checkpoint_sha": "1905f2a79ba9320beff211459097660373fd09cf",
-  "updated_at": "2026-11-30T20:52:03.984017565Z"
+  "updated_at": "2026-11-30T20:52:35.498943199Z"
 }

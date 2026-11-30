@@ -4,7 +4,7 @@ title: Embedded Storage
 status: draft
 version: 1
 functional_hash: "sha256:ce8710885a1e6fd8497211dbfbe66d8712ab5c9193e1b3623459e1498631047e"
-technical_hash: "sha256:8fd96dd6d47f99f33c271d5e924d8194400ae7472471ee233418b98cba6ca03f"
+technical_hash: "sha256:fda34d8bd5616ce895c69c67e5a100b6173a7843a5beb61eab432d970e225fa1"
 ---
 
 # Embedded Storage: Implementation Plan
@@ -98,7 +98,7 @@ Implements ADR-001 and ADR-004.
 ### T4.2: `Open`: directory, format version, read-only validation and lock
 - covers: [FR-003, FR-005, FR-006, AC-011, AC-014, AC-016, AC-017]
 - files: [internal/adapters/outbound/storage/embedded/open.go, internal/adapters/outbound/storage/embedded/open_test.go, internal/adapters/outbound/storage/embedded/errors.go]
-- done_when: `Open` creates the directory (0700) and an initialized `mocks.db` (0600, format version 1); an unwritable directory, a file locked by another open, a damaged file and a newer format version fail with the errors of the technical spec; damaged and newer files are byte-for-byte unchanged afterwards.
+- done_when: `Open` creates the directory (0700) and an initialized `mocks.db` (0600, format version 1), and initializes an empty file or a bbolt file without any bucket the same way; an unwritable directory, a file locked by another open, a damaged file and a newer format version fail with the errors of the technical spec; damaged and newer files are byte-for-byte unchanged afterwards.
 - verify: TestOpen_.*
 
 Implements ADR-005. The lock test opens the same directory twice in one process, which bbolt's `flock` rejects as it would another process.
