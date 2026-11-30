@@ -53,8 +53,8 @@ internal/
       graphql/               # Phase 3
       grpc/                  # Phase 3
     outbound/
-      storage/memory/        # volatile in-memory repository (until embedded-storage)
-      storage/embedded/      # embedded KV repository (local mode)
+      storage/memory/        # volatile repository (MOCKSERVER_STORAGE=memory) and the embedded store's cache
+      storage/embedded/      # bbolt repository in MOCKSERVER_DATA_DIR (default mode; embedded-storage ADR-001)
       storage/mongo/         # MongoDB repository (shared / CI mode)
       clock/                 # system Clock, Sleeper (timer + ctx) and Random
       index/                 # in-memory routing index: copy-on-write segment tries (mock-engine ADR-002)
