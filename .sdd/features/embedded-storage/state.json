@@ -4,7 +4,7 @@
   "description": "Durable local storage of mocks with no external services: mocks survive restarts, the index is rebuilt before readiness, and expired and retention-ended mocks are purged in the background.",
   "created_at": "2026-11-30T15:08:08.262132189Z",
   "created_by": "agent claude-code",
-  "phase": "functional-approved",
+  "phase": "technical-approved",
   "approvals": {
     "functional": {
       "hash": "sha256:ce8710885a1e6fd8497211dbfbe66d8712ab5c9193e1b3623459e1498631047e",
@@ -50,8 +50,27 @@
         "NFR-003",
         "NFR-004"
       ]
+    },
+    "technical": {
+      "hash": "sha256:8fd96dd6d47f99f33c271d5e924d8194400ae7472471ee233418b98cba6ca03f",
+      "source_hashes": {
+        "functional": "sha256:ce8710885a1e6fd8497211dbfbe66d8712ab5c9193e1b3623459e1498631047e"
+      },
+      "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
+      "at": "2026-11-30T17:45:52.146908783Z",
+      "ids": [
+        "ADR-001",
+        "ADR-002",
+        "ADR-003",
+        "ADR-004",
+        "ADR-005",
+        "ADR-006",
+        "ADR-007",
+        "ADR-008",
+        "ADR-009"
+      ]
     }
   },
   "current": {},
-  "updated_at": "2026-11-30T15:17:01.925672127Z"
+  "updated_at": "2026-11-30T17:45:52.150173485Z"
 }
