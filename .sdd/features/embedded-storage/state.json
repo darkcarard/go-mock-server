@@ -4,7 +4,7 @@
   "description": "Durable local storage of mocks with no external services: mocks survive restarts, the index is rebuilt before readiness, and expired and retention-ended mocks are purged in the background.",
   "created_at": "2026-11-30T15:08:08.262132189Z",
   "created_by": "agent claude-code",
-  "phase": "technical-approved",
+  "phase": "plan-approved",
   "approvals": {
     "functional": {
       "hash": "sha256:ce8710885a1e6fd8497211dbfbe66d8712ab5c9193e1b3623459e1498631047e",
@@ -51,6 +51,15 @@
         "NFR-004"
       ]
     },
+    "plan": {
+      "hash": "sha256:a2962cefa4d4aa323bab59cd140808c80f31dfbed810ab691cf021e50a8c2269",
+      "source_hashes": {
+        "functional": "sha256:ce8710885a1e6fd8497211dbfbe66d8712ab5c9193e1b3623459e1498631047e",
+        "technical": "sha256:8fd96dd6d47f99f33c271d5e924d8194400ae7472471ee233418b98cba6ca03f"
+      },
+      "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
+      "at": "2026-11-30T17:48:18.12798991Z"
+    },
     "technical": {
       "hash": "sha256:8fd96dd6d47f99f33c271d5e924d8194400ae7472471ee233418b98cba6ca03f",
       "source_hashes": {
@@ -72,5 +81,5 @@
     }
   },
   "current": {},
-  "updated_at": "2026-11-30T17:45:52.150173485Z"
+  "updated_at": "2026-11-30T17:48:18.133239737Z"
 }
