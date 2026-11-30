@@ -145,6 +145,21 @@ func IsReservedSegment(first string) bool
 
 `ParsePath` returns a `path` `FieldError` ("is reserved for server endpoints: /_mockserver") when the first normalized segment is `_mockserver`. Other path errors keep precedence as today (one path error, mock-domain behavior).
 
+A static body is served without a copy, so its headers are rendered on their own:
+
+```go
+// RenderHeaders renders only the response headers of a response whose body
+// is static (StaticBody reports true). The static body still counts against
+// maxRendered, after the headers, exactly as in Render, and failures are the
+// ones Render reports. On a templated body it fails with ErrNotStatic.
+func (r Response) RenderHeaders(v template.Values, maxRendered int) ([]Header, error)
+
+// ErrNotStatic reports a RenderHeaders call on a templated body: a caller bug.
+var ErrNotStatic = errors.New("response body is not static")
+```
+
+`engine.Service.Render` calls `RenderHeaders` for a static body and `Render` otherwise, so both paths share one size budget (FR-007, response-templating/NFR-002).
+
 ### Ports (`internal/ports`)
 
 ```go
@@ -223,6 +238,12 @@ func (r *Readiness) Ready() bool
 
 `Engine` is the consumer-side interface over `*engine.Service` (`Resolve`, `Render`, `DelayFor`, `Wait`).
 
+```go
+// ErrServerShutdown is the cancellation cause cmd/mockserver gives the
+// request contexts when the shutdown budget runs out (ADR-007).
+var ErrServerShutdown = errors.New("httpmock: server shutting down")
+```
+
 Request handling, in order:
 
 1. Split `r.URL.EscapedPath()` with `mock.NormalizeRequestPath` and percent-decode each segment with `url.PathUnescape`, so `%2F` stays inside its segment (FR-004, mock-domain/ADR-008). The server already rejects malformed escapes with `400`.
@@ -232,8 +253,8 @@ Request handling, in order:
 5. Request attributes: `FirstHeader(lower)` reads `r.Header.Values(textproto.CanonicalMIMEHeaderKey(lower))[0]`; `FirstQuery(name)` reads the first value from `r.URL.Query()`, parsed once per request on first use. Values are used verbatim (FR-006).
 6. `Resolve`; no match → the no-match response with the configured status (FR-008).
 7. `Render` into a pooled buffer; failure → `500` (`response_too_large` when `errors.As` gives `ReasonTooLarge`, else `render_failed`), with no delay (FR-009).
-8. `DelayFor`; when positive, extend the write deadline to now + delay + 30 s with `http.ResponseController` (ADR-006), then `Wait`. A `Wait` error means the client or the server went away: nothing is written (FR-010).
-9. Write the rendered headers in declared order with `Header().Add`; when they carry no `Content-Type` and the body kind is JSON, set `application/json`. Write the status, then the body: `StaticBody()` through `io.WriteString` without copying, otherwise the rendered bytes (FR-007, response-templating/NFR-002).
+8. `DelayFor`; when positive, extend the write deadline to now + delay + 30 s with `http.ResponseController` (ADR-006), then `Wait`. A `Wait` error means the client or the server went away: nothing is written, the request is logged, and the handler then aborts the response with `panic(http.ErrAbortHandler)`. A `Resolve` error is handled the same way (FR-010, ADR-007).
+9. Write the rendered headers in declared order with `Header().Add`; when they carry no `Content-Type` and the body kind is JSON, set `application/json`. Write the status, then the body: `StaticBody()` through `io.WriteString` without copying, with its headers from `RenderHeaders`, otherwise the rendered bytes (FR-007, response-templating/NFR-002).
 
 The request body is never read.
 
@@ -243,7 +264,7 @@ The request body is never read.
 2. Create the repository, `index.New()`, `engine.RebuildIndex` at `Clock.Now`, `admin.NewService(repo, idx, …)`, `engine.NewService(idx, clock.System{}, clock.Sleeper{}, clock.Random{}, …)`.
 3. Bind the Admin listener, then the Data Plane listener; a bind failure closes the listener already open and exits `1`, naming `MOCKSERVER_DATA_ADDR` and the address (AC-003).
 4. Log `"admin API listening"` and `"data plane listening"`, each with `addr`, then `Readiness.Set(true)`.
-5. Serve both with `serveWith`, generalized with a name (for logs and errors) and a `BaseContext` that is cancelled when the shutdown budget runs out (ADR-007).
+5. Serve both with `serveWith`, generalized with a name (for logs and errors) and a `BaseContext` that is cancelled with the cause `httpmock.ErrServerShutdown` when the shutdown budget runs out, just before `Close` (ADR-007).
 6. On the signal: `Readiness.Set(false)`, then shut down both servers concurrently with the same 10-second budget; exit `0` (FR-002).
 
 ## Requirement Traceability
@@ -286,7 +307,7 @@ Engine responses, all with `Content-Type: application/json` and `Cache-Control: 
 | Not ready | 503 | — | Body `{"status":"not_ready"}`. |
 | Unexpected failure | 500 | `internal` | No detail in the body; logged at error level. |
 
-- `Resolve` and `Wait` return only `ctx.Err()`. On a `Wait` error the handler writes nothing and logs the outcome `client_gone` (AC-038, AC-056).
+- `Resolve` and `Wait` return only `ctx.Err()`. On either error the handler writes nothing, logs the request without a status, and aborts the response with `http.ErrAbortHandler`, so `net/http` closes the connection instead of sending an implicit empty `200`. The outcome is `server_shutdown` when `context.Cause` of the request context is `httpmock.ErrServerShutdown`, and `client_gone` otherwise (AC-006, AC-038, AC-056).
 - `admin.Service`: a `Save` error returns before `Apply`, so the index never shows an unacknowledged write (AC-043). `Apply` cannot fail.
 - `engine.RebuildIndex` returns a wrapped repository error; `cmd/mockserver` exits `1` before listening.
 - Startup: an invalid `MOCKSERVER_DATA_ADDR` or `MOCKSERVER_NO_MATCH_STATUS`, an address clash, or a bind failure exit `1` with a JSON error record naming the setting.
@@ -294,7 +315,7 @@ Engine responses, all with `Content-Type: application/json` and `Cache-Control: 
 
 ## Testing Strategy
 
-Unit tests use `httptest`, the real index and engine, and hand-written fakes for `Clock`, `Sleeper` and `Random`, so no test sleeps. Integration tests (`//go:build integration`) run the built binary, as in `admin-api`. NFR-001 and NFR-003 are benchmarks in `httpmock` and `index`; NFR-002, NFR-004 and NFR-005 are integration load tests with real timers.
+Unit tests use `httptest`, the real index and engine, and hand-written fakes for `Clock`, `Sleeper` and `Random`, so no test sleeps. Integration tests (`//go:build integration`) run the built binary, as in `admin-api`. NFR-001 and NFR-003 are benchmarks in `httpmock` and `index`; NFR-002, NFR-004 and NFR-005 are integration load tests with real timers. The load tests wire the real stack in process, as `run` does, rather than the binary, so they can time the handler itself; they assert their thresholds only with `MOCKSERVER_CI_REFERENCE=1` and without `-race`.
 
 | Acceptance criterion | Level (unit / integration / e2e) | Test location |
 |---|---|---|
@@ -389,8 +410,8 @@ Unit tests use `httptest`, the real index and engine, and hand-written fakes for
 
 ### ADR-007: Readiness flag and shutdown that cancels pending delays
 - **Context:** FR-002 lets in-flight requests finish within 10 seconds and then cancels delays still pending. FR-013 requires readiness to report the state of both listeners and the index.
-- **Decision:** `httpmock.Readiness` is an `atomic.Bool`. `cmd/mockserver` sets it after both listeners are bound and the index is rebuilt, and clears it as soon as the shutdown signal arrives. Both servers shut down concurrently. Each server's `BaseContext` derives from a context that is cancelled when the shutdown budget runs out, just before `Close`, so pending `Sleep` calls return at once.
-- **Consequences:** A delayed request never extends shutdown past the budget. Draining connections see `503` from `readyz`, though `Shutdown` closes idle keep-alive connections, so AC-050 is tested at unit level through the readiness flag and the signal hook.
+- **Decision:** `httpmock.Readiness` is an `atomic.Bool`. `cmd/mockserver` sets it after both listeners are bound and the index is rebuilt, and clears it as soon as the shutdown signal arrives. Both servers shut down concurrently. Each server's `BaseContext` derives from a context that is cancelled, with the cause `httpmock.ErrServerShutdown`, when the shutdown budget runs out, just before `Close`, so pending `Sleep` calls return at once. A handler whose wait ends this way aborts its response with `http.ErrAbortHandler`: a handler that returns without writing would make `net/http` send an empty `200` to a client that is still connected.
+- **Consequences:** A delayed request never extends shutdown past the budget, and its client sees the connection close, never a made-up response. The access log tells a shutdown (`server_shutdown`) from a disconnect (`client_gone`) through the cancellation cause. Draining connections see `503` from `readyz`, though `Shutdown` closes idle keep-alive connections, so AC-050 is tested at unit level through the readiness flag and the signal hook.
 
 ### ADR-008: Engine responses written by `httpmock`, not shared with `httpadmin`
 - **Context:** Engine errors use the same envelope as Admin errors (FR-014), but adapters must not depend on each other, and Admin responses carry security headers that mocked responses must not (AC-054).
@@ -400,7 +421,7 @@ Unit tests use `httptest`, the real index and engine, and hand-written fakes for
 ### ADR-009: Reserved prefix enforced in `ParsePath` and in Data Plane routing
 - **Context:** FR-012 reserves `/_mockserver` without reopening `mock-domain` or `admin-api`, and every way of registering a mock (Admin API now, seed file in Phase 2) must apply it.
 - **Decision:** `ParsePath` rejects a first normalized segment equal to `_mockserver` with a `path` field error, which `admin-api` already maps to `400 invalid_mock`. The Data Plane compares the first *percent-decoded* request segment, so `/%5Fmockserver/...` is reserved too. A mock path is stored literally, so a mock cannot reach the prefix through an escaped segment.
-- **Consequences:** The rule is enforced in one domain function. `/_mockserverx` and `/api/_mockserver` stay valid (AC-046).
+- **Consequences:** The rule is enforced in one domain function. `/_mockserverx` and `/api/_mockserver` stay valid (AC-046). The Admin listing `path` filter also goes through `ParsePath`, so `GET /admin/v1/mocks?path=/_mockserver/...` answers `400 invalid_query` ("is reserved for server endpoints") rather than an empty list; no mock can have such a path, and the error says why.
 
 ### ADR-010: Data Plane configuration and address clash
 - **Context:** FR-001 and FR-008 add two settings. Tests bind both listeners to `127.0.0.1:0`.

@@ -158,3 +158,5 @@
 | 152 | 2026-11-30T14:53:56Z | user:1944688+darkcarard@users.noreply.github.com | implemented | feature.validate | completed (#151) |  | PASSED: integration passed, 0 errors, 0 warnings |
 | 153 | 2026-11-30T14:55:05Z | user:1944688+darkcarard@users.noreply.github.com | validated | feature.merge | info |  | sdd/mock-engine merged into main at fc7ca4d871 (merge commit) |
 | 154 | 2026-11-30T14:55:05Z | user:1944688+darkcarard@users.noreply.github.com | validated | worktree.clean | info |  | removed .sdd/worktrees/mock-engine |
+| 155 | 2026-11-30T14:58:31Z | user:1944688+darkcarard@users.noreply.github.com | validated | spec.approve | started | technical |  |
+| 156 | 2026-11-30T14:58:32Z | user:1944688+darkcarard@users.noreply.github.com | validated | spec.approve | completed (#155) | technical, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010 | technical.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> (erratum of a merged feature); plan.md restamped and kept approved |
