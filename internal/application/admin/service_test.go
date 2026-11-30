@@ -31,6 +31,7 @@ var (
 type fixture struct {
 	svc   *Service
 	repo  *fakeRepo
+	index *fakeIndex
 	clock *fakeClock
 }
 
@@ -42,13 +43,14 @@ func newFixture(t *testing.T) fixture {
 func newFixtureWithLimits(t *testing.T, lim mock.Limits) fixture {
 	t.Helper()
 	repo := newFakeRepo()
+	index := newFakeIndex(repo)
 	clock := newFakeClock(t0)
-	svc := NewService(repo, clock, &seqReader{}, Config{
+	svc := NewService(repo, index, clock, &seqReader{}, Config{
 		Limits:    lim,
 		Retention: testRetention,
 		CursorKey: make([]byte, 32),
 	})
-	return fixture{svc: svc, repo: repo, clock: clock}
+	return fixture{svc: svc, repo: repo, index: index, clock: clock}
 }
 
 func strp(s string) *string { return &s }
@@ -1124,5 +1126,163 @@ func TestBulkDelete_ManyDeletable_OneSave(t *testing.T) {
 	}
 	if got := f.repo.saveCallCount() - saves; got != 1 {
 		t.Errorf("Save called %d times, want once", got)
+	}
+}
+
+// assertIndexed fails unless the index holds exactly want for its ID.
+func (f fixture) assertIndexed(t *testing.T, want *mock.Mock) {
+	t.Helper()
+	if got := f.index.indexed(want.ID()); got != want {
+		t.Fatalf("index holds %p for %s, want the saved mock %p", got, want.ID(), want)
+	}
+}
+
+// assertNotIndexed fails if the index holds any version of id.
+func (f fixture) assertNotIndexed(t *testing.T, id mock.ID) {
+	t.Helper()
+	if got := f.index.indexed(id); got != nil {
+		t.Fatalf("index still holds %s", id)
+	}
+}
+
+// assertNeverAhead fails if any Apply happened before the repository held
+// the applied mock.
+func (f fixture) assertNeverAhead(t *testing.T) {
+	t.Helper()
+	if ahead := f.index.aheadOfRepo(); len(ahead) > 0 {
+		t.Fatalf("mocks %v were indexed before they were saved", ahead)
+	}
+}
+
+// covers: AC-040, AC-041
+func TestService_CreateAndUpdate_IndexHoldsSavedVersion(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+
+	created := f.mustCreate(t, bob, def("default", "/new"))
+	f.assertIndexed(t, created)
+
+	d := def("default", "/new")
+	d.Body = []byte(`{"version":2}`)
+	updated, err := f.svc.UpdateMock(ctx, bob, string(created.ID()), d)
+	if err != nil {
+		t.Fatalf("UpdateMock() error = %v", err)
+	}
+	f.assertIndexed(t, updated)
+	if string(f.index.indexed(created.ID()).Response().Body()) != `{"version":2}` {
+		t.Fatal("the index does not serve the new body after the update")
+	}
+	f.assertNeverAhead(t)
+}
+
+// covers: FR-011
+func TestService_DeleteRestoreAndLock_IndexFollowsEachWrite(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	m := f.mustCreate(t, bob, def("default", "/items"))
+
+	if err := f.svc.DeleteMock(ctx, bob, string(m.ID())); err != nil {
+		t.Fatalf("DeleteMock() error = %v", err)
+	}
+	f.assertNotIndexed(t, m.ID())
+
+	restored, err := f.svc.RestoreMock(ctx, bob, string(m.ID()))
+	if err != nil {
+		t.Fatalf("RestoreMock() error = %v", err)
+	}
+	f.assertIndexed(t, restored)
+
+	locked, err := f.svc.SetLocked(ctx, bob, string(m.ID()), true)
+	if err != nil {
+		t.Fatalf("SetLocked() error = %v", err)
+	}
+	f.assertIndexed(t, locked)
+	f.assertNeverAhead(t)
+}
+
+// covers: AC-042
+func TestService_BulkDelete_IndexDropsDeletedAndKeepsSkipped(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	own := f.mustCreate(t, bob, def("suite-a", "/a"))
+	lockedOwn := f.mustCreate(t, bob, def("suite-a", "/b"))
+	if _, err := f.svc.SetLocked(ctx, bob, string(lockedOwn.ID()), true); err != nil {
+		t.Fatal(err)
+	}
+	others := f.mustCreate(t, alice, def("suite-a", "/c"))
+	elsewhere := f.mustCreate(t, bob, def("suite-b", "/a"))
+	before := f.index.applyCount()
+
+	res, err := f.svc.BulkDelete(ctx, bob, "suite-a", nil)
+	if err != nil {
+		t.Fatalf("BulkDelete() error = %v", err)
+	}
+	if len(res.Deleted) != 1 || res.Deleted[0] != own.ID() {
+		t.Fatalf("deleted = %v, want only %s", res.Deleted, own.ID())
+	}
+
+	if got := f.index.applyCount() - before; got != 1 {
+		t.Fatalf("bulk delete made %d Apply calls, want 1", got)
+	}
+	f.assertNotIndexed(t, own.ID())
+	for _, kept := range []*mock.Mock{others, elsewhere} {
+		f.assertIndexed(t, kept)
+	}
+	if got := f.index.indexed(lockedOwn.ID()); got == nil || !got.Locked() {
+		t.Fatal("the skipped locked mock left the index")
+	}
+	f.assertNeverAhead(t)
+}
+
+// covers: AC-043
+func TestService_SaveFails_IndexUnchanged(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	m := f.mustCreate(t, bob, def("suite-a", "/items"))
+	gone := f.mustCreate(t, bob, def("suite-a", "/gone"))
+	if err := f.svc.DeleteMock(ctx, bob, string(gone.ID())); err != nil {
+		t.Fatal(err)
+	}
+	applies := f.index.applyCount()
+	f.repo.setFailSave(true)
+
+	if _, err := f.svc.CreateMock(ctx, bob, def("suite-a", "/other")); !errors.Is(err, errSaveFailed) {
+		t.Fatalf("CreateMock() error = %v, want the save failure", err)
+	}
+	d := def("suite-a", "/items")
+	d.Body = []byte(`{"version":2}`)
+	if _, err := f.svc.UpdateMock(ctx, bob, string(m.ID()), d); !errors.Is(err, errSaveFailed) {
+		t.Fatalf("UpdateMock() error = %v, want the save failure", err)
+	}
+	if err := f.svc.DeleteMock(ctx, bob, string(m.ID())); !errors.Is(err, errSaveFailed) {
+		t.Fatalf("DeleteMock() error = %v, want the save failure", err)
+	}
+	if _, err := f.svc.BulkDelete(ctx, bob, "suite-a", nil); !errors.Is(err, errSaveFailed) {
+		t.Fatalf("BulkDelete() error = %v, want the save failure", err)
+	}
+	if _, err := f.svc.SetLocked(ctx, bob, string(m.ID()), true); !errors.Is(err, errSaveFailed) {
+		t.Fatalf("SetLocked() error = %v, want the save failure", err)
+	}
+	if _, err := f.svc.RestoreMock(ctx, bob, string(gone.ID())); !errors.Is(err, errSaveFailed) {
+		t.Fatalf("RestoreMock() error = %v, want the save failure", err)
+	}
+
+	if got := f.index.applyCount(); got != applies {
+		t.Fatalf("Apply called %d times after failed saves", got-applies)
+	}
+	f.assertIndexed(t, m)
+	f.assertNotIndexed(t, gone.ID())
+}
+
+// covers: FR-011
+func TestService_NilIndex_WritesSucceed(t *testing.T) {
+	svc := NewService(newFakeRepo(), nil, newFakeClock(t0), &seqReader{}, Config{
+		Limits:    testLimits,
+		Retention: testRetention,
+		CursorKey: make([]byte, 32),
+	})
+
+	if _, err := svc.CreateMock(context.Background(), bob, def("default", "/x")); err != nil {
+		t.Fatalf("CreateMock() with no index error = %v", err)
 	}
 }

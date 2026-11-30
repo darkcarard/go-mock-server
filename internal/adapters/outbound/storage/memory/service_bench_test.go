@@ -43,7 +43,7 @@ func preload(tb testing.TB, n int) *admin.Service {
 	if _, err := rand.Read(key); err != nil {
 		tb.Fatal(err)
 	}
-	svc := admin.NewService(memory.New(), clock.System{}, rand.Reader, admin.Config{
+	svc := admin.NewService(memory.New(), nil, clock.System{}, rand.Reader, admin.Config{
 		Limits:    limits,
 		Retention: 24 * time.Hour,
 		CursorKey: key,

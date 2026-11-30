@@ -424,3 +424,55 @@ func TestResponse_StaticBody_NoCopyForStaticBodies(t *testing.T) {
 		t.Fatalf("StaticBody() without body = %q, %v", s, ok)
 	}
 }
+
+// covers: mock-engine/FR-007
+func TestResponseRenderHeaders_StaticBody_HeadersRenderedBodyNotCopied(t *testing.T) {
+	r := mustResponse(t, 201, []Header{{Name: "Location", Value: "/users/{{path.id}}"}}, BodyJSON, `{"ok":true}`, "id")
+
+	got, err := r.RenderHeaders(renderValues{path: map[string]string{"id": "9"}}, 1<<20)
+
+	if err != nil || !reflect.DeepEqual(got, []Header{{Name: "Location", Value: "/users/9"}}) {
+		t.Fatalf("RenderHeaders() = %v, %v", got, err)
+	}
+}
+
+// covers: mock-engine/FR-007
+func TestResponseRenderHeaders_SameBudgetAsRender(t *testing.T) {
+	body := strings.Repeat("b", 90)
+	r := mustResponse(t, 200, []Header{{Name: "Content-Type", Value: "text/plain"}, {Name: "X-A", Value: "{{query.a}}"}}, BodyText, body)
+	// 10 (text/plain) + 1 (a) + 90 (body) = 101 bytes.
+	v := renderValues{query: map[string]string{"a": "a"}}
+
+	for _, max := range []int{101, 100, 5} {
+		_, renderErr := r.Render(v, max, nil)
+		_, headersErr := r.RenderHeaders(v, max)
+		var want, got *template.RenderError
+		switch {
+		case renderErr == nil && headersErr == nil:
+		case errors.As(renderErr, &want) && errors.As(headersErr, &got):
+			if *got != *want {
+				t.Errorf("max %d: RenderHeaders error %+v, Render error %+v", max, *got, *want)
+			}
+		default:
+			t.Errorf("max %d: Render error %v, RenderHeaders error %v", max, renderErr, headersErr)
+		}
+	}
+}
+
+// covers: mock-engine/FR-007
+func TestResponseRenderHeaders_NoBody_Allowed(t *testing.T) {
+	r := mustResponse(t, 204, []Header{{Name: "X-S", Value: "1"}}, BodyNone, "")
+
+	if got, err := r.RenderHeaders(renderValues{}, 1<<20); err != nil || len(got) != 1 {
+		t.Fatalf("RenderHeaders() = %v, %v", got, err)
+	}
+}
+
+// covers: mock-engine/FR-007
+func TestResponseRenderHeaders_TemplatedBody_ErrNotStatic(t *testing.T) {
+	r := mustResponse(t, 200, nil, BodyJSON, `{"q":"{{query.q}}"}`)
+
+	if _, err := r.RenderHeaders(renderValues{}, 1<<20); !errors.Is(err, ErrNotStatic) {
+		t.Fatalf("RenderHeaders() error = %v, want ErrNotStatic", err)
+	}
+}

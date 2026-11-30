@@ -1,4 +1,5 @@
-// Package clock provides the production ports.Clock.
+// Package clock provides the production time and randomness ports:
+// ports.Clock (System), ports.Sleeper (Sleeper) and ports.Random (Random).
 package clock
 
 import (

@@ -13,6 +13,18 @@ type Segment struct {
 // IsParam reports whether the segment is a parameter.
 func (s Segment) IsParam() bool { return s.Param != "" }
 
+// ReservedPrefix is the path prefix of server endpoints on the Data Plane
+// (mock-engine FR-012). No mock path may be under it.
+const ReservedPrefix = "/_mockserver"
+
+// reservedSegment is ReservedPrefix as a single path segment.
+const reservedSegment = "_mockserver"
+
+// IsReservedSegment reports whether first, the first segment of a
+// normalized path (percent-decoded for a request path), puts the path under
+// ReservedPrefix.
+func IsReservedSegment(first string) bool { return first == reservedSegment }
+
 // Params holds the values of path parameters captured by a match, keyed by
 // parameter name.
 type Params map[string]string
@@ -31,6 +43,8 @@ type PathTemplate struct {
 // must be exactly {name}, where name is a letter or '_' followed by letters,
 // digits or '_', unique within the path. Repeated '/' are collapsed and a
 // trailing '/' is removed, except for the root path. Letter case is kept.
+// A path whose first segment is _mockserver is under ReservedPrefix and is
+// rejected (mock-engine FR-012, ADR-009).
 // On failure it returns a FieldError on the path field.
 func ParsePath(s string) (PathTemplate, *FieldError) {
 	if s == "" {
@@ -65,6 +79,9 @@ func ParsePath(s string) (PathTemplate, *FieldError) {
 		}
 		params = append(params, name)
 		segments = append(segments, Segment{Param: name})
+	}
+	if len(segments) > 0 && !segments[0].IsParam() && IsReservedSegment(segments[0].Static) {
+		return PathTemplate{}, pathError("is reserved for server endpoints: " + ReservedPrefix)
 	}
 
 	return PathTemplate{

@@ -26,10 +26,13 @@ type Config struct {
 
 // Service runs the Admin use cases. Writes are serialized by a mutex held
 // from the first read to the save (ADR-003), so registration checks and
-// saves are linearizable. Reads take no service lock. A Service is safe for
-// concurrent use.
+// saves are linearizable. After a successful save, still under the mutex,
+// the saved mocks are applied to the routing index, so an acknowledged
+// write is visible to the Data Plane (mock-engine FR-011, ADR-004). Reads
+// take no service lock. A Service is safe for concurrent use.
 type Service struct {
 	repo  ports.MockRepository
+	index ports.MockIndex
 	clock ports.Clock
 	ids   io.Reader
 	cfg   Config
@@ -37,10 +40,12 @@ type Service struct {
 	mu sync.Mutex // serializes every write use case
 }
 
-// NewService returns a service over repo. clock gives the current time and
-// ids the random bytes of new mock IDs (crypto/rand.Reader in production).
-func NewService(repo ports.MockRepository, clock ports.Clock, ids io.Reader, cfg Config) *Service {
-	return &Service{repo: repo, clock: clock, ids: ids, cfg: cfg}
+// NewService returns a service over repo. index receives every saved mock;
+// a nil index means there is no Data Plane and nothing is indexed. clock
+// gives the current time and ids the random bytes of new mock IDs
+// (crypto/rand.Reader in production).
+func NewService(repo ports.MockRepository, index ports.MockIndex, clock ports.Clock, ids io.Reader, cfg Config) *Service {
+	return &Service{repo: repo, index: index, clock: clock, ids: ids, cfg: cfg}
 }
 
 // CreateMock validates def and registers it as a new mock owned by who. It
@@ -121,13 +126,18 @@ func (s *Service) checkRegistration(ctx context.Context, candidate *mock.Mock, n
 }
 
 // save stores ms after a last cancellation check, so a cancelled request
-// never acknowledges or applies a write.
+// never acknowledges or applies a write, then applies them to the index.
+// The index changes only after the save succeeded, and is never skipped
+// once it has (mock-engine ADR-003).
 func (s *Service) save(ctx context.Context, op string, ms ...*mock.Mock) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := s.repo.Save(ctx, ms...); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
+	}
+	if s.index != nil {
+		s.index.Apply(ms...)
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package mock
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -186,5 +187,48 @@ func TestPathTemplate_Segments_ReturnsCopy(t *testing.T) {
 	p.ParamNames()[0] = "mutated"
 	if p.String() != "/users/{id}" || p.ParamNames()[0] != "id" || p.Segments()[0].Static != "users" {
 		t.Fatalf("mutating returned slices changed the template: %q", p)
+	}
+}
+
+// covers: AC-045
+func TestParsePath_ReservedPrefix_RejectedOnPathField(t *testing.T) {
+	for _, path := range []string{
+		"/_mockserver",
+		"/_mockserver/",
+		"/_mockserver/healthz",
+		"/_mockserver/x/{id}",
+		"//_mockserver/",
+		"//_mockserver//readyz",
+	} {
+		t.Run(path, func(t *testing.T) {
+			_, ferr := ParsePath(path)
+			if ferr == nil {
+				t.Fatalf("ParsePath(%q) accepted a reserved path", path)
+			}
+			if ferr.Field != "path" || !strings.Contains(ferr.Reason, ReservedPrefix) {
+				t.Fatalf("ParsePath(%q) error = %+v, want a path error naming %s", path, ferr, ReservedPrefix)
+			}
+		})
+	}
+}
+
+// covers: AC-046
+func TestParsePath_ReservedPrefix_LookalikesAccepted(t *testing.T) {
+	for _, path := range []string{"/_mockserverx", "/api/_mockserver", "/_MockServer", "/{_mockserver}", "/x/_mockserver/healthz"} {
+		t.Run(path, func(t *testing.T) {
+			if _, ferr := ParsePath(path); ferr != nil {
+				t.Fatalf("ParsePath(%q) error = %v, want accepted", path, ferr)
+			}
+		})
+	}
+}
+
+// covers: FR-012
+func TestIsReservedSegment_FirstSegment_MatchesOnlyExactName(t *testing.T) {
+	tests := map[string]bool{"_mockserver": true, "_mockserverx": false, "_MockServer": false, "": false, "mockserver": false}
+	for seg, want := range tests {
+		if got := IsReservedSegment(seg); got != want {
+			t.Errorf("IsReservedSegment(%q) = %v, want %v", seg, got, want)
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,12 +14,13 @@ var numericVars = []string{
 	EnvMaxCriteria, EnvMaxResponseHeaders, EnvDeletedRetention, EnvMaxRenderedBytes,
 }
 
-// covers: admin-api/FR-001, admin-api/FR-002, admin-api/AC-001, admin-api/AC-005
+// covers: admin-api/FR-001, admin-api/FR-002, admin-api/AC-001, admin-api/AC-005, FR-001, FR-008
 func TestLoadServer_NothingSet_Defaults(t *testing.T) {
 	for name, vars := range map[string]map[string]string{
 		"unset": nil,
 		"empty": {EnvAdminAddr: "", EnvAdminMaxBodyBytes: "", EnvMaxDelayMs: "", EnvMaxTTLSeconds: "", EnvMaxTemplateBytes: "",
-			EnvMaxCriteria: "", EnvMaxResponseHeaders: "", EnvDeletedRetention: "", EnvMaxRenderedBytes: ""},
+			EnvMaxCriteria: "", EnvMaxResponseHeaders: "", EnvDeletedRetention: "", EnvMaxRenderedBytes: "",
+			EnvDataAddr: "", EnvNoMatchStatus: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := LoadServer(env(vars))
@@ -27,11 +29,13 @@ func TestLoadServer_NothingSet_Defaults(t *testing.T) {
 			}
 			want := Server{
 				AdminAddr:    "127.0.0.1:8081",
+				DataAddr:     "127.0.0.1:8080",
 				MaxBodyBytes: 262144,
 				Limits:       mock.Limits{MaxDelayMs: 30000, MaxTTLSeconds: 86400, MaxTemplateBytes: 65536, MaxCriteria: 16, MaxResponseHeaders: 32},
 				Retention:    24 * time.Hour,
 
 				MaxRenderedBytes: 1048576,
+				NoMatchStatus:    404,
 			}
 			if got != want {
 				t.Fatalf("LoadServer() = %+v, want %+v", got, want)
@@ -40,7 +44,7 @@ func TestLoadServer_NothingSet_Defaults(t *testing.T) {
 	}
 }
 
-// covers: admin-api/FR-001, admin-api/FR-002, admin-api/AC-006
+// covers: admin-api/FR-001, admin-api/FR-002, admin-api/AC-006, FR-001, FR-008
 func TestLoadServer_EverythingSet_Applied(t *testing.T) {
 	got, err := LoadServer(env(map[string]string{
 		EnvAdminAddr:          "127.0.0.1:9091",
@@ -52,17 +56,21 @@ func TestLoadServer_EverythingSet_Applied(t *testing.T) {
 		EnvMaxResponseHeaders: "8",
 		EnvDeletedRetention:   "3600",
 		EnvMaxRenderedBytes:   "200000",
+		EnvDataAddr:           "0.0.0.0:9090",
+		EnvNoMatchStatus:      "501",
 	}))
 	if err != nil {
 		t.Fatalf("LoadServer() error = %v", err)
 	}
 	want := Server{
 		AdminAddr:    "127.0.0.1:9091",
+		DataAddr:     "0.0.0.0:9090",
 		MaxBodyBytes: 100000,
 		Limits:       mock.Limits{MaxDelayMs: 5000, MaxTTLSeconds: 600, MaxTemplateBytes: 100000, MaxCriteria: 4, MaxResponseHeaders: 8},
 		Retention:    time.Hour,
 
 		MaxRenderedBytes: 200000,
+		NoMatchStatus:    501,
 	}
 	if got != want {
 		t.Fatalf("LoadServer() = %+v, want %+v", got, want)
@@ -217,5 +225,102 @@ func TestLoadServer_MaxRenderedBytes_BelowTemplateLimit_ReportedWithOtherProblem
 		if !strings.Contains(msg, want) {
 			t.Fatalf("error = %q, want it to contain %q", msg, want)
 		}
+	}
+}
+
+// covers: AC-003
+func TestLoadServer_InvalidDataAddress_FailsNamingVariableWithoutValue(t *testing.T) {
+	for _, v := range []string{"localhost", "127.0.0.1:", "s3cr3t-looking-value", "127.0.0.1:65536", "127.0.0.1:http"} {
+		t.Run(v, func(t *testing.T) {
+			_, err := LoadServer(env(map[string]string{EnvDataAddr: v}))
+			if err == nil || !strings.Contains(err.Error(), EnvDataAddr) {
+				t.Fatalf("error = %v, want one naming %s", err, EnvDataAddr)
+			}
+			if strings.Contains(err.Error(), v) || strings.Contains(err.Error(), EnvAdminAddr) {
+				t.Errorf("error %q quotes the value or names the Admin address", err)
+			}
+		})
+	}
+}
+
+// covers: AC-003
+func TestLoadServer_AddressClash_FailsNamingBothAddresses(t *testing.T) {
+	tests := map[string][2]string{
+		"same address":      {"127.0.0.1:9000", "127.0.0.1:9000"},
+		"same default":      {"", "127.0.0.1:8081"},
+		"all interfaces":    {":9000", ":9000"},
+		"leading zero port": {"127.0.0.1:9000", "127.0.0.1:09000"},
+	}
+	for name, addrs := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := LoadServer(env(map[string]string{EnvAdminAddr: addrs[0], EnvDataAddr: addrs[1]}))
+			if err == nil {
+				t.Fatal("LoadServer() succeeded, want an address clash")
+			}
+			for _, v := range []string{EnvDataAddr, EnvAdminAddr} {
+				if !strings.Contains(err.Error(), v) {
+					t.Errorf("error %q does not name %s", err, v)
+				}
+			}
+		})
+	}
+}
+
+// covers: FR-001
+func TestLoadServer_NoClash_Accepted(t *testing.T) {
+	tests := map[string][2]string{
+		"both port 0":   {"127.0.0.1:0", "127.0.0.1:0"},
+		"admin port 0":  {"127.0.0.1:0", "127.0.0.1:8080"},
+		"other port":    {"127.0.0.1:9000", "127.0.0.1:9001"},
+		"other host":    {"127.0.0.1:9000", "0.0.0.0:9000"},
+		"host spelling": {"localhost:9000", "127.0.0.1:9000"},
+	}
+	for name, addrs := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := LoadServer(env(map[string]string{EnvAdminAddr: addrs[0], EnvDataAddr: addrs[1]}))
+			if err != nil {
+				t.Fatalf("LoadServer() error = %v", err)
+			}
+			if got.AdminAddr != addrs[0] || got.DataAddr != addrs[1] {
+				t.Fatalf("addresses = %s, %s; want %s, %s", got.AdminAddr, got.DataAddr, addrs[0], addrs[1])
+			}
+		})
+	}
+}
+
+// covers: FR-001, FR-002
+func TestLoadServer_AddressClash_ReportedWithOtherProblems(t *testing.T) {
+	_, err := LoadServer(env(map[string]string{EnvAdminAddr: "127.0.0.1:9000", EnvDataAddr: "127.0.0.1:9000", EnvMaxDelayMs: "0", EnvNoMatchStatus: "200"}))
+	if err == nil {
+		t.Fatal("LoadServer() succeeded")
+	}
+	for _, want := range []string{EnvMaxDelayMs, EnvNoMatchStatus, EnvDataAddr + " must differ from " + EnvAdminAddr} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+}
+
+// covers: AC-032
+func TestLoadServer_InvalidNoMatchStatus_FailsNamingVariable(t *testing.T) {
+	for _, v := range []string{"200", "600", "abc", "399", "4o4", " 404", "404.0", "99999999999999999999"} {
+		t.Run(v, func(t *testing.T) {
+			_, err := LoadServer(env(map[string]string{EnvNoMatchStatus: v}))
+			if err == nil || !strings.Contains(err.Error(), EnvNoMatchStatus) {
+				t.Fatalf("error = %v, want one naming %s", err, EnvNoMatchStatus)
+			}
+		})
+	}
+}
+
+// covers: FR-008
+func TestLoadServer_NoMatchStatusBounds_Accepted(t *testing.T) {
+	for _, want := range []int{400, 418, 599} {
+		t.Run(strconv.Itoa(want), func(t *testing.T) {
+			got, err := LoadServer(env(map[string]string{EnvNoMatchStatus: strconv.Itoa(want)}))
+			if err != nil || got.NoMatchStatus != want {
+				t.Fatalf("NoMatchStatus = %d, error = %v", got.NoMatchStatus, err)
+			}
+		})
 	}
 }

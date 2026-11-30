@@ -83,7 +83,7 @@ func newAPIWithLogger(t testing.TB, logger *slog.Logger) *api {
 	}
 	repo := memory.New()
 	clk := &testClock{now: apiStart}
-	svc := admin.NewService(repo, clk, rand.Reader, admin.Config{
+	svc := admin.NewService(repo, nil, clk, rand.Reader, admin.Config{
 		Limits:    testAPILimits,
 		Retention: 24 * time.Hour,
 		CursorKey: cursorKey,

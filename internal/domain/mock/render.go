@@ -24,17 +24,11 @@ type Rendered struct {
 // errors.Is(err, template.ErrRenderFailed)) whose Target is "body" or the
 // header name, and whose MaxRendered, for a size failure, is maxRendered.
 func (r Response) Render(v template.Values, maxRendered int, bodyBuf []byte) (Rendered, error) {
-	out := Rendered{Headers: make([]Header, len(r.headers))}
-	remaining := maxRendered
-	for i, h := range r.headers {
-		value, err := renderHeaderValue(r.headerTemplates[i], v, remaining)
-		if err != nil {
-			return Rendered{}, withTarget(err, h.Name, maxRendered)
-		}
-		remaining -= len(value)
-		out.Headers[i] = Header{Name: h.Name, Value: value}
+	headers, remaining, err := r.renderHeaders(v, maxRendered)
+	if err != nil {
+		return Rendered{}, err
 	}
-
+	out := Rendered{Headers: headers}
 	if r.bodyTemplate == nil {
 		return out, nil
 	}
@@ -44,6 +38,47 @@ func (r Response) Render(v template.Values, maxRendered int, bodyBuf []byte) (Re
 	}
 	out.Body = body
 	return out, nil
+}
+
+// RenderHeaders renders only the header values, for a response whose body
+// is served unchanged from StaticBody, so the body is never copied
+// (mock-engine FR-007, response-templating NFR-002). The static body still
+// counts against maxRendered, after the headers, exactly as in Render, and
+// failures are reported as Render reports them. It must only be called
+// when StaticBody reports true; otherwise it fails with ErrNotStatic.
+func (r Response) RenderHeaders(v template.Values, maxRendered int) ([]Header, error) {
+	static, ok := r.StaticBody()
+	if !ok {
+		return nil, ErrNotStatic
+	}
+	headers, remaining, err := r.renderHeaders(v, maxRendered)
+	if err != nil {
+		return nil, err
+	}
+	if len(static) > remaining {
+		return nil, withTarget(&template.RenderError{Reason: template.ReasonTooLarge}, "body", maxRendered)
+	}
+	return headers, nil
+}
+
+// ErrNotStatic reports a RenderHeaders call on a response whose body has
+// placeholders, a caller bug.
+var ErrNotStatic = errors.New("response body is not static")
+
+// renderHeaders renders the header values in declared order within
+// maxRendered bytes and returns them with the budget left for the body.
+func (r Response) renderHeaders(v template.Values, maxRendered int) ([]Header, int, error) {
+	headers := make([]Header, len(r.headers))
+	remaining := maxRendered
+	for i, h := range r.headers {
+		value, err := renderHeaderValue(r.headerTemplates[i], v, remaining)
+		if err != nil {
+			return nil, 0, withTarget(err, h.Name, maxRendered)
+		}
+		remaining -= len(value)
+		headers[i] = Header{Name: h.Name, Value: value}
+	}
+	return headers, remaining, nil
 }
 
 // StaticBody returns the stored body and true when it has no placeholders,

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -55,13 +56,20 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// stderrWatch collects the process's stderr and reports the address of the
-// "admin API listening" log record.
+// Listening log messages.
+const (
+	adminListening = "admin API listening"
+	dataListening  = "data plane listening"
+)
+
+// stderrWatch collects the process's stderr and reports the addresses of
+// the listening log records.
 type stderrWatch struct {
-	mu      sync.Mutex
-	all     bytes.Buffer
-	partial []byte
-	addr    chan string
+	mu       sync.Mutex
+	all      bytes.Buffer
+	partial  []byte
+	addr     chan string // admin API
+	dataAddr chan string // data plane
 }
 
 func (w *stderrWatch) Write(p []byte) (int, error) {
@@ -78,10 +86,19 @@ func (w *stderrWatch) Write(p []byte) (int, error) {
 			Msg  string `json:"msg"`
 			Addr string `json:"addr"`
 		}
-		if json.Unmarshal(w.partial[:i], &rec) == nil && rec.Msg == "admin API listening" {
-			select {
-			case w.addr <- rec.Addr:
-			default:
+		if json.Unmarshal(w.partial[:i], &rec) == nil {
+			var ch chan string
+			switch rec.Msg {
+			case adminListening:
+				ch = w.addr
+			case dataListening:
+				ch = w.dataAddr
+			}
+			if ch != nil {
+				select {
+				case ch <- rec.Addr:
+				default:
+				}
 			}
 		}
 		w.partial = w.partial[i+1:]
@@ -112,7 +129,7 @@ func start(t *testing.T, env map[string]string) *proc {
 	if cmd.Env == nil {
 		cmd.Env = []string{}
 	}
-	w := &stderrWatch{addr: make(chan string, 1)}
+	w := &stderrWatch{addr: make(chan string, 1), dataAddr: make(chan string, 1)}
 	cmd.Stderr = w
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -128,11 +145,24 @@ func start(t *testing.T, env map[string]string) *proc {
 	return p
 }
 
-// listening waits for the listening log record and returns its address.
+// listening waits for the Admin listening log record and returns its
+// address.
 func (p *proc) listening(t *testing.T) string {
 	t.Helper()
+	return p.await(t, p.stderr.addr)
+}
+
+// dataListening waits for the Data Plane listening log record and returns
+// its address. The Admin record is logged first.
+func (p *proc) dataListening(t *testing.T) string {
+	t.Helper()
+	return p.await(t, p.stderr.dataAddr)
+}
+
+func (p *proc) await(t *testing.T, ch <-chan string) string {
+	t.Helper()
 	select {
-	case addr := <-p.stderr.addr:
+	case addr := <-ch:
 		return addr
 	case err := <-p.exited:
 		t.Fatalf("mockserver exited before listening: %v; stderr %s", err, p.stderr)
@@ -222,7 +252,7 @@ func unquote(t *testing.T, v json.RawMessage) string {
 	return s
 }
 
-// covers: AC-001
+// covers: admin-api/AC-001
 func TestMockserver_DefaultAddress_LoopbackPort8081Only(t *testing.T) {
 	probe, err := net.Listen("tcp", "127.0.0.1:8081")
 	if err != nil {
@@ -230,7 +260,7 @@ func TestMockserver_DefaultAddress_LoopbackPort8081Only(t *testing.T) {
 	}
 	probe.Close()
 
-	p := start(t, map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys})
+	p := start(t, map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_DATA_ADDR": "127.0.0.1:0"})
 	if addr := p.listening(t); addr != "127.0.0.1:8081" {
 		t.Fatalf("listening on %s, want 127.0.0.1:8081", addr)
 	}
@@ -266,10 +296,10 @@ func nonLoopbackIPs(t *testing.T) []string {
 	return out
 }
 
-// covers: AC-002
+// covers: admin-api/AC-002
 func TestMockserver_ConfiguredAddress_ListensThere(t *testing.T) {
 	addr := freeAddr(t)
-	p := start(t, map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_ADDR": addr})
+	p := start(t, map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_ADDR": addr, "MOCKSERVER_DATA_ADDR": "127.0.0.1:0"})
 
 	if got := p.listening(t); got != addr {
 		t.Fatalf("listening on %s, want %s", got, addr)
@@ -277,7 +307,7 @@ func TestMockserver_ConfiguredAddress_ListensThere(t *testing.T) {
 	client{t, "http://" + addr}.expect(bobIntKey, http.MethodGet, "/admin/v1/mocks", "", 200)
 }
 
-// covers: AC-003, AC-004, AC-007, AC-008
+// covers: admin-api/AC-003, admin-api/AC-004, admin-api/AC-007, admin-api/AC-008, AC-003, AC-032
 func TestMockserver_BadConfiguration_ExitsNonZeroNamingCause(t *testing.T) {
 	busy, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -290,13 +320,18 @@ func TestMockserver_BadConfiguration_ExitsNonZeroNamingCause(t *testing.T) {
 		env  map[string]string
 		want []string
 	}{
-		"no keys":             {map[string]string{}, []string{"admin key"}},
-		"invalid key":         {map[string]string{"MOCKSERVER_ADMIN_KEYS": `[{"identity":"bob","role":"editor","key":"` + leaked + `"}]`}, []string{"admin key"}},
-		"limit zero":          {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_MAX_DELAY_MS": "0"}, []string{"MOCKSERVER_MAX_DELAY_MS"}},
-		"limit negative":      {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_MAX_TTL_SECONDS": "-1"}, []string{"MOCKSERVER_MAX_TTL_SECONDS"}},
-		"limit text":          {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_MAX_CRITERIA": "abc"}, []string{"MOCKSERVER_MAX_CRITERIA"}},
-		"body below template": {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_MAX_BODY_BYTES": "32768", "MOCKSERVER_MAX_TEMPLATE_BYTES": "65536"}, []string{"MOCKSERVER_ADMIN_MAX_BODY_BYTES", "MOCKSERVER_MAX_TEMPLATE_BYTES"}},
-		"address in use":      {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_ADDR": busy.Addr().String()}, []string{busy.Addr().String()}},
+		"no keys":                   {map[string]string{}, []string{"admin key"}},
+		"invalid key":               {map[string]string{"MOCKSERVER_ADMIN_KEYS": `[{"identity":"bob","role":"editor","key":"` + leaked + `"}]`}, []string{"admin key"}},
+		"limit zero":                {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_MAX_DELAY_MS": "0"}, []string{"MOCKSERVER_MAX_DELAY_MS"}},
+		"limit negative":            {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_MAX_TTL_SECONDS": "-1"}, []string{"MOCKSERVER_MAX_TTL_SECONDS"}},
+		"limit text":                {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_MAX_CRITERIA": "abc"}, []string{"MOCKSERVER_MAX_CRITERIA"}},
+		"body below template":       {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_MAX_BODY_BYTES": "32768", "MOCKSERVER_MAX_TEMPLATE_BYTES": "65536"}, []string{"MOCKSERVER_ADMIN_MAX_BODY_BYTES", "MOCKSERVER_MAX_TEMPLATE_BYTES"}},
+		"address in use":            {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_ADDR": busy.Addr().String()}, []string{busy.Addr().String()}},
+		"data address in use":       {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_ADDR": "127.0.0.1:0", "MOCKSERVER_DATA_ADDR": busy.Addr().String()}, []string{"MOCKSERVER_DATA_ADDR", busy.Addr().String()}},
+		"data address equals admin": {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_ADDR": "127.0.0.1:18181", "MOCKSERVER_DATA_ADDR": "127.0.0.1:18181"}, []string{"MOCKSERVER_DATA_ADDR"}},
+		"no-match status 200":       {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_NO_MATCH_STATUS": "200"}, []string{"MOCKSERVER_NO_MATCH_STATUS"}},
+		"no-match status 600":       {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_NO_MATCH_STATUS": "600"}, []string{"MOCKSERVER_NO_MATCH_STATUS"}},
+		"no-match status abc":       {map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_NO_MATCH_STATUS": "abc"}, []string{"MOCKSERVER_NO_MATCH_STATUS"}},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -315,16 +350,16 @@ func TestMockserver_BadConfiguration_ExitsNonZeroNamingCause(t *testing.T) {
 					t.Errorf("stderr contains a key value")
 				}
 			}
-			if strings.Contains(out, "admin API listening") {
+			if strings.Contains(out, adminListening) || strings.Contains(out, dataListening) {
 				t.Error("the server listened despite the bad configuration")
 			}
 		})
 	}
 }
 
-// covers: AC-009
+// covers: admin-api/AC-009
 func TestMockserver_SIGTERM_StopsListeningAndExits0(t *testing.T) {
-	p := start(t, map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_ADDR": "127.0.0.1:0"})
+	p := start(t, ephemeral())
 	addr := p.listening(t)
 
 	if err := p.cmd.Process.Signal(syscall.SIGTERM); err != nil {
@@ -342,9 +377,9 @@ func TestMockserver_SIGTERM_StopsListeningAndExits0(t *testing.T) {
 	}
 }
 
-// covers: AC-065
+// covers: admin-api/AC-065
 func TestMockserver_FullFlow_LifecycleOverHTTP(t *testing.T) {
-	p := start(t, map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_ADDR": "127.0.0.1:0"})
+	p := start(t, ephemeral())
 	c := client{t, "http://" + p.listening(t)}
 	const def = `{"namespace":"flow","method":"GET","path":"/users/{id}","response":{"status_code":200,"body":{"id":"{{path.id}}"}}}`
 
@@ -352,7 +387,7 @@ func TestMockserver_FullFlow_LifecycleOverHTTP(t *testing.T) {
 	id := unquote(t, created["id"])
 	item := "/admin/v1/mocks/" + id
 
-	got := c.expect(carolIntKey, http.MethodGet, item, "", 200) // AC-065: another identity reads it at once
+	got := c.expect(carolIntKey, http.MethodGet, item, "", 200) // admin-api/AC-065: another identity reads it at once
 	if unquote(t, got["owner_id"]) != "bob" {
 		t.Fatalf("owner_id = %s, want bob", got["owner_id"])
 	}
@@ -389,7 +424,7 @@ func TestMockserver_FullFlow_LifecycleOverHTTP(t *testing.T) {
 
 // covers: response-templating/AC-022
 func TestMockserver_FaultyTemplate_400InvalidMockListingPlaceholdersAndStatus(t *testing.T) {
-	p := start(t, map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_ADDR": "127.0.0.1:0"})
+	p := start(t, ephemeral())
 	c := client{t, "http://" + p.listening(t)}
 
 	status, _, raw := c.call(bobIntKey, http.MethodPost, "/admin/v1/mocks",
@@ -410,4 +445,287 @@ func TestMockserver_FaultyTemplate_400InvalidMockListingPlaceholdersAndStatus(t 
 	if code := p.exitCode(t); code != 0 {
 		t.Fatalf("exit code %d, want 0", code)
 	}
+}
+
+// ephemeral is a valid environment with both listeners on free loopback
+// ports.
+func ephemeral() map[string]string {
+	return map[string]string{
+		"MOCKSERVER_ADMIN_KEYS": intKeys,
+		"MOCKSERVER_ADMIN_ADDR": "127.0.0.1:0",
+		"MOCKSERVER_DATA_ADDR":  "127.0.0.1:0",
+	}
+}
+
+// both starts a server on ephemeral ports and returns it with a client for
+// each listener.
+func both(t *testing.T) (*proc, client, client) {
+	t.Helper()
+	p := start(t, ephemeral())
+	admin := client{t, "http://" + p.listening(t)}
+	data := client{t, "http://" + p.dataListening(t)}
+	return p, admin, data
+}
+
+// stop sends SIGTERM and expects exit status 0.
+func (p *proc) stop(t *testing.T) {
+	t.Helper()
+	_ = p.cmd.Process.Signal(syscall.SIGTERM)
+	if code := p.exitCode(t); code != 0 {
+		t.Fatalf("exit code %d, want 0; stderr %s", code, p.stderr)
+	}
+}
+
+// get sends an unauthenticated GET, as a Data Plane client does, and
+// returns the status, Content-Type and body.
+func (c client) get(path string) (int, string, string) {
+	c.t.Helper()
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Get(c.base + path)
+	if err != nil {
+		c.t.Fatalf("GET %s: %v", path, err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, resp.Header.Get("Content-Type"), string(raw)
+}
+
+// covers: AC-001
+func TestMockserver_DataPlaneDefaultAddress_LoopbackPort8080Only(t *testing.T) {
+	probe, err := net.Listen("tcp", "127.0.0.1:8080")
+	if err != nil {
+		t.Skipf("127.0.0.1:8080 is busy on this machine (%v); skipping the default-address check", err)
+	}
+	probe.Close()
+
+	p := start(t, map[string]string{"MOCKSERVER_ADMIN_KEYS": intKeys, "MOCKSERVER_ADMIN_ADDR": "127.0.0.1:0"})
+	admin := client{t, "http://" + p.listening(t)}
+	if addr := p.dataListening(t); addr != "127.0.0.1:8080" {
+		t.Fatalf("data plane listening on %s, want 127.0.0.1:8080", addr)
+	}
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks", `{"method":"GET","path":"/here","response":{"status_code":200,"body":{"ok":true}}}`, 201)
+	if status, _, body := (client{t, "http://127.0.0.1:8080"}).get("/here"); status != 200 || body != `{"ok":true}` {
+		t.Fatalf("GET /here = %d %s, want the mock", status, body)
+	}
+	for _, ip := range nonLoopbackIPs(t) {
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort(ip, "8080"), time.Second)
+		if err == nil {
+			conn.Close()
+			t.Errorf("the Data Plane accepted a connection on %s", ip)
+		}
+	}
+	p.stop(t)
+}
+
+// covers: AC-002
+func TestMockserver_DataPlaneOnAllInterfaces_Port9090Everywhere(t *testing.T) {
+	probe, err := net.Listen("tcp", "0.0.0.0:9090")
+	if err != nil {
+		t.Skipf("port 9090 is busy on this machine (%v); skipping the configured-address check", err)
+	}
+	probe.Close()
+
+	env := ephemeral()
+	env["MOCKSERVER_DATA_ADDR"] = "0.0.0.0:9090"
+	p := start(t, env)
+	admin := client{t, "http://" + p.listening(t)}
+	if addr := p.dataListening(t); addr != "0.0.0.0:9090" && addr != "[::]:9090" {
+		t.Fatalf("data plane listening on %s, want port 9090 of every interface", addr)
+	}
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks", `{"method":"GET","path":"/here","response":{"status_code":200,"body":{"ok":true}}}`, 201)
+	for _, ip := range append([]string{"127.0.0.1"}, nonLoopbackIPs(t)...) {
+		if strings.Contains(ip, ":") {
+			continue // an IPv4 wildcard does not serve IPv6 addresses
+		}
+		if status, _, body := (client{t, "http://" + net.JoinHostPort(ip, "9090")}).get("/here"); status != 200 || body != `{"ok":true}` {
+			t.Errorf("GET /here on %s = %d %s, want the mock", ip, status, body)
+		}
+	}
+	p.stop(t)
+}
+
+// covers: AC-004
+func TestMockserver_ListenerSeparation_AdminPathsMockedOnDataPlaneOnly(t *testing.T) {
+	p, admin, data := both(t)
+
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks",
+		`{"method":"GET","path":"/admin/v1/mocks","response":{"status_code":200,"body":{"mocked":true}}}`, 201)
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks",
+		`{"method":"GET","path":"/hello","response":{"status_code":200,"body":{"mocked":true}}}`, 201)
+
+	if status, _, body := data.get("/admin/v1/mocks"); status != 200 || body != `{"mocked":true}` {
+		t.Fatalf("GET /admin/v1/mocks on the Data Plane = %d %s, want the mock", status, body)
+	}
+	if _, _, raw := admin.call(bobIntKey, http.MethodGet, "/admin/v1/mocks", ""); strings.HasPrefix(raw, `{"mocked"`) {
+		t.Fatalf("the Admin listing was answered by a mock: %s", raw)
+	}
+	if status, _, body := admin.call(bobIntKey, http.MethodGet, "/hello", ""); status == 200 || strings.Contains(body, "mocked") {
+		t.Fatalf("GET /hello on the Admin listener = %d %s, want an Admin API error, never the mock", status, body)
+	}
+	p.stop(t)
+}
+
+// covers: AC-025
+func TestMockserver_RenderedBody_TypedAndStringPlaceholders(t *testing.T) {
+	p, admin, data := both(t)
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks",
+		`{"method":"GET","path":"/api/v1/user/{user_id}","response":{"status_code":200,"body":{"user_id": "{{path.user_id | int}}", "user_ref": "{{path.user_id}}"}}}`, 201)
+
+	status, contentType, body := data.get("/api/v1/user/123")
+
+	if status != 200 || contentType != "application/json" {
+		t.Fatalf("GET /api/v1/user/123 = %d %q, want 200 application/json", status, contentType)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatalf("body %s: %v", body, err)
+	}
+	if got["user_id"] != float64(123) || got["user_ref"] != "123" || len(got) != 2 {
+		t.Fatalf("body = %s, want {\"user_id\": 123, \"user_ref\": \"123\"}", body)
+	}
+	p.stop(t)
+}
+
+// covers: AC-036, AC-039
+func TestMockserver_Delays_FixedDelayHonouredOthersNotDelayed(t *testing.T) {
+	p, admin, data := both(t)
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks",
+		`{"method":"GET","path":"/slow","delay_ms":300,"response":{"status_code":200,"body":{"slow":true}}}`, 201)
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks",
+		`{"method":"GET","path":"/slower","delay_ms":5000,"response":{"status_code":200,"body":{}}}`, 201)
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks",
+		`{"method":"GET","path":"/fast","response":{"status_code":200,"body":{"fast":true}}}`, 201)
+
+	t.Run("fixed delay", func(t *testing.T) { // AC-036
+		start := time.Now()
+		status, _, body := data.get("/slow")
+		if elapsed := time.Since(start); elapsed < 300*time.Millisecond {
+			t.Fatalf("response after %v, want no earlier than 300ms", elapsed)
+		}
+		if status != 200 || body != `{"slow":true}` {
+			t.Fatalf("GET /slow = %d %s", status, body)
+		}
+	})
+
+	t.Run("other requests not delayed", func(t *testing.T) { // AC-039
+		// The delayed request goes over its own connection. Serve accepts
+		// connections in order: once a later request is answered, the
+		// delayed one is in flight.
+		conn, err := net.Dial("tcp", strings.TrimPrefix(data.base, "http://"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		if _, err := io.WriteString(conn, "GET /slower HTTP/1.1\r\nHost: test\r\n\r\n"); err != nil {
+			t.Fatal(err)
+		}
+		data.get("/_mockserver/healthz")
+		start := time.Now()
+		status, _, body := data.get("/fast")
+		if elapsed := time.Since(start); elapsed > time.Second {
+			t.Fatalf("GET /fast took %v while another request waited, want it undelayed", elapsed)
+		}
+		if status != 200 || body != `{"fast":true}` {
+			t.Fatalf("GET /fast = %d %s", status, body)
+		}
+		conn.Close() // the client of the delayed request goes away
+	})
+	p.stop(t)
+}
+
+// covers: AC-018, AC-040
+func TestMockserver_CreateThenDelete_VisibleAtOnceThenAsIfNeverRegistered(t *testing.T) {
+	p, admin, data := both(t)
+	neverStatus, _, neverBody := data.get("/new")
+	if neverStatus != http.StatusNotFound {
+		t.Fatalf("GET /new before any mock = %d %s, want 404", neverStatus, neverBody)
+	}
+
+	created := admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks",
+		`{"method":"GET","path":"/new","response":{"status_code":200,"body":{"new":true}}}`, 201)
+	if status, _, body := data.get("/new"); status != 200 || body != `{"new":true}` { // AC-040
+		t.Fatalf("GET /new right after the create = %d %s, want the new mock", status, body)
+	}
+
+	admin.expect(bobIntKey, http.MethodDelete, "/admin/v1/mocks/"+unquote(t, created["id"]), "", 204)
+	if status, _, body := data.get("/new"); status != neverStatus || body != neverBody { // AC-018
+		t.Fatalf("GET /new after the delete = %d %s, want %d %s as if it never existed", status, body, neverStatus, neverBody)
+	}
+	p.stop(t)
+}
+
+// covers: AC-048, FR-013
+func TestMockserver_HealthAndReadiness_200(t *testing.T) {
+	p, _, data := both(t)
+	for path, want := range map[string]string{
+		"/_mockserver/healthz": `{"status":"ok"}`,
+		"/_mockserver/readyz":  `{"status":"ready"}`,
+	} {
+		if status, _, body := data.get(path); status != 200 || body != want {
+			t.Errorf("GET %s = %d %s, want 200 %s", path, status, body, want)
+		}
+	}
+	p.stop(t)
+}
+
+// covers: AC-005, FR-002
+func TestMockserver_InFlightRequestDuringShutdown_CompletesAndNewConnectionsRefused(t *testing.T) {
+	p, admin, data := both(t)
+	// net/http drops a request whose headers finish arriving after the
+	// shutdown began, so an in-flight request is one whose handler already
+	// runs. A short delay, well within the shutdown budget, keeps it running
+	// across the signal; its response is still the normal one.
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks",
+		`{"method":"GET","path":"/busy","delay_ms":500,"response":{"status_code":200,"body":{"busy":true}}}`, 201)
+	dataAddr, adminAddr := strings.TrimPrefix(data.base, "http://"), strings.TrimPrefix(admin.base, "http://")
+
+	conn, err := net.Dial("tcp", dataAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := io.WriteString(conn, "GET /busy HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	// Serve accepts connections in order: once a later request is answered,
+	// the one above has been accepted and its complete headers read.
+	data.get("/_mockserver/healthz")
+
+	if err := p.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	for _, addr := range []string{dataAddr, adminAddr} {
+		if !refusedSoon(addr) {
+			t.Fatalf("%s still accepts connections after the signal", addr)
+		}
+	}
+
+	_ = conn.SetReadDeadline(time.Now().Add(waitLimit))
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("in-flight request: %v; stderr %s", err, p.stderr)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || string(body) != `{"busy":true}` {
+		t.Fatalf("in-flight request = %d %s, want its normal response", resp.StatusCode, body)
+	}
+	if code := p.exitCode(t); code != 0 {
+		t.Fatalf("exit code %d, want 0; stderr %s", code, p.stderr)
+	}
+}
+
+// refusedSoon reports whether a connection to addr is refused within
+// waitLimit. The listener closes as the shutdown begins, shortly after the
+// signal is delivered.
+func refusedSoon(addr string) bool {
+	deadline := time.Now().Add(waitLimit)
+	for time.Now().Before(deadline) {
+		conn, err := net.DialTimeout("tcp", addr, time.Second)
+		if err != nil {
+			return true
+		}
+		conn.Close()
+		time.Sleep(10 * time.Millisecond) // polling another process: no event to wait on
+	}
+	return false
 }
