@@ -24,8 +24,10 @@ func benchKeyring(b *testing.B) (*Keyring, []string) {
 	return kr, keys
 }
 
-// NFR-001: authenticating with 100 configured keys; the match is the last
-// entry, the worst case for an early-exit implementation.
+// BenchmarkAuthenticate_100Keys authenticates with 100 configured keys; the
+// match is the last entry, the worst case for an early-exit implementation.
+//
+// covers: admin-auth/NFR-001
 func BenchmarkAuthenticate_100Keys(b *testing.B) {
 	kr, keys := benchKeyring(b)
 	token := keys[len(keys)-1]
@@ -37,8 +39,11 @@ func BenchmarkAuthenticate_100Keys(b *testing.B) {
 	}
 }
 
-// NFR-002: a wrong key sharing its first 31 characters with every configured
-// key. Compare its ns/op with BenchmarkAuthenticate_NoSharedPrefix.
+// BenchmarkAuthenticate_SharedPrefix rejects a wrong key sharing its first
+// 31 characters with every configured key. Compare its ns/op with
+// BenchmarkAuthenticate_NoSharedPrefix.
+//
+// covers: admin-auth/NFR-002
 func BenchmarkAuthenticate_SharedPrefix(b *testing.B) {
 	kr, _ := benchKeyring(b)
 	token := strings.Repeat("k", 31) + "zzz"
@@ -49,7 +54,10 @@ func BenchmarkAuthenticate_SharedPrefix(b *testing.B) {
 	}
 }
 
-// NFR-002: a wrong key of the same length sharing no prefix.
+// BenchmarkAuthenticate_NoSharedPrefix rejects a wrong key of the same
+// length sharing no prefix.
+//
+// covers: admin-auth/NFR-002
 func BenchmarkAuthenticate_NoSharedPrefix(b *testing.B) {
 	kr, _ := benchKeyring(b)
 	token := strings.Repeat("q", 34)
