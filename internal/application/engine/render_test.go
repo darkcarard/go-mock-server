@@ -110,3 +110,34 @@ func TestRender_ReusesBuffer_WhenLargeEnough(t *testing.T) {
 		t.Error("the body was not rendered into the given buffer")
 	}
 }
+
+// covers: FR-007
+func TestRender_StaticBody_HeadersOnlyBodyNil(t *testing.T) {
+	d := getDef("/users/{id}", "static")
+	d.ResponseHeaders = []mock.Header{{Name: "Location", Value: "/users/{{path.id}}"}}
+	svc, m := renderFixture(t, d, 1<<20)
+
+	out, err := svc.Render(Match{Mock: m, Params: mock.Params{"id": "5"}}, nil, make([]byte, 0, 64))
+
+	if err != nil {
+		t.Fatalf("Render error = %v", err)
+	}
+	if out.Body != nil {
+		t.Fatalf("Render copied the static body: %s", out.Body)
+	}
+	if len(out.Headers) != 1 || out.Headers[0].Value != "/users/5" {
+		t.Fatalf("headers = %v, want Location: /users/5", out.Headers)
+	}
+}
+
+// covers: FR-009
+func TestRender_StaticBodyOverMax_TooLarge(t *testing.T) {
+	svc, m := renderFixture(t, getDef("/big", strings.Repeat("x", 100)), 50)
+
+	_, err := svc.Render(Match{Mock: m}, nil, nil)
+
+	var re *template.RenderError
+	if !errors.As(err, &re) || re.Reason != template.ReasonTooLarge || re.Target != "body" {
+		t.Fatalf("Render error = %v, want a too-large RenderError on the body", err)
+	}
+}

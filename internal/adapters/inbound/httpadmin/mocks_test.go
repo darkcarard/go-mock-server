@@ -709,3 +709,50 @@ func TestBulkDeleteHandler_MissingOrBadParameters_InvalidQueryAndNothingDeleted(
 		t.Fatal("a rejected bulk delete deleted something")
 	}
 }
+
+// reservedPaths are mock paths under the Data Plane's reserved prefix.
+var reservedPaths = []string{"/_mockserver/healthz", "/_mockserver/x/{id}"}
+
+// assertReservedPathRejected fails unless rec is 400 invalid_mock with a
+// path entry in fields.
+func assertReservedPathRejected(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	got := assertAPIError(t, rec, http.StatusBadRequest, CodeInvalidMock)
+	for _, f := range got.Fields {
+		if f.Field == "path" && strings.Contains(f.Message, "/_mockserver") {
+			return
+		}
+	}
+	t.Fatalf("error = %+v, want a path field naming the reserved prefix", got)
+}
+
+// covers: mock-engine/AC-045
+func TestCreateMock_ReservedPath_400InvalidMockNamingPath(t *testing.T) {
+	for _, path := range reservedPaths {
+		t.Run(path, func(t *testing.T) {
+			a := newAPI(t)
+
+			assertReservedPathRejected(t, a.do(t, http.MethodPost, pathMocks, bobKey, minimalMock(path)))
+
+			if a.activeCount(t) != 0 {
+				t.Error("a mock under the reserved prefix was stored")
+			}
+		})
+	}
+}
+
+// covers: mock-engine/AC-045
+func TestUpdateMock_ReservedPath_400InvalidMockAndMockUnchanged(t *testing.T) {
+	for _, path := range reservedPaths {
+		t.Run(path, func(t *testing.T) {
+			a := newAPI(t)
+			id := str(t, a.create(t, bobKey, minimalMock("/items"))["id"])
+
+			assertReservedPathRejected(t, a.do(t, http.MethodPut, pathMocks+"/"+id, bobKey, minimalMock(path)))
+
+			if got := str(t, a.get(t, id)["path"]); got != "/items" {
+				t.Fatalf("path after the rejected update = %s, want /items", got)
+			}
+		})
+	}
+}

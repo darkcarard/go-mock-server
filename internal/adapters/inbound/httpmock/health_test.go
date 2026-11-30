@@ -15,7 +15,8 @@ func reserved(method, path string, ready *Readiness, headers map[string]string) 
 		r.Header.Set(k, v)
 	}
 	rec := httptest.NewRecorder()
-	serveReserved(rec, r, requestSegments(r), ready)
+	segments, _ := requestSegments(r)
+	serveReserved(rec, r, segments, ready)
 	return rec
 }
 

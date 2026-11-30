@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/textproto"
 	"net/url"
+	"strings"
 
 	"github.com/darkcarard/go-mock-server/internal/domain/mock"
 )
@@ -15,15 +16,19 @@ const HeaderNamespace = "X-Mock-Namespace"
 // path split and normalized by mock.NormalizeRequestPath, then each segment
 // percent-decoded, so an encoded '/' stays inside its segment (FR-004,
 // mock-domain/ADR-008). net/http already rejects malformed escapes with
-// 400; should one get through, the segment is kept undecoded.
-func requestSegments(r *http.Request) []string {
-	segments := mock.NormalizeRequestPath(r.URL.EscapedPath())
+// 400; should one get through, the segment is kept undecoded. It also
+// returns the display path: the normalized path, still escaped, without the
+// query string, as the no-match response and the access log show it
+// (FR-008, FR-015). The path is normalized once per request.
+func requestSegments(r *http.Request) (segments []string, display string) {
+	segments = mock.NormalizeRequestPath(r.URL.EscapedPath())
+	display = "/" + strings.Join(segments, "/")
 	for i, s := range segments {
 		if decoded, err := url.PathUnescape(s); err == nil {
 			segments[i] = decoded
 		}
 	}
-	return segments
+	return segments, display
 }
 
 // requestNamespace returns the namespace named by the first X-Mock-Namespace

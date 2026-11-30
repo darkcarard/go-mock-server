@@ -25,9 +25,29 @@ func TestRequestSegments_Paths_NormalizedAndDecodedPerSegment(t *testing.T) {
 	}
 	for target, want := range tests {
 		t.Run(target, func(t *testing.T) {
-			got := requestSegments(httptest.NewRequest(http.MethodGet, target, nil))
+			got, _ := requestSegments(httptest.NewRequest(http.MethodGet, target, nil))
 			if !slices.Equal(got, want) {
 				t.Fatalf("requestSegments(%s) = %q, want %q", target, got, want)
+			}
+		})
+	}
+}
+
+// covers: FR-008, FR-015
+func TestRequestSegments_DisplayPath_NormalizedStillEscapedWithoutQuery(t *testing.T) {
+	tests := map[string]string{
+		"/":               "/",
+		"//users/42/":     "/users/42",
+		"/files/a%2Fb":    "/files/a%2Fb",
+		"/caf%C3%A9?q=x":  "/caf%C3%A9",
+		"/a%20b/c+d":      "/a%20b/c+d",
+		"/a/%2F%2F/b?x=1": "/a/%2F%2F/b",
+	}
+	for target, want := range tests {
+		t.Run(target, func(t *testing.T) {
+			_, got := requestSegments(httptest.NewRequest(http.MethodGet, target, nil))
+			if got != want {
+				t.Fatalf("display path of %s = %q, want %q", target, got, want)
 			}
 		})
 	}
