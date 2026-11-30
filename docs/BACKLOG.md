@@ -6,13 +6,6 @@ Deferred decisions and follow-ups found while building features. They are not re
 
 1. **Optional authentication on mocked endpoints.** The brief (§3.2) lists optional, configurable authentication on the Data Plane to simulate protected APIs. `mock-engine` leaves it out (mock-engine Non-Goals). Decide whether it is set per mock or per namespace, which credentials it checks, and which response it sends when they are missing or wrong. Until then, a header criterion on `Authorization` plus a `401` mock without criteria covers simple cases.
 
-## For `embedded-storage`
-
-1. **Persist logical deletion.** Store `deleted_at`, `deleted_by` and `purge_at` with each mock, so that deleted mocks survive a restart and stay restorable until `purge_at` (admin-api FR-010, FR-018, FR-020).
-2. **Physical purge.** The background purge removes expired mocks and deleted mocks whose `purge_at` has passed. Until then, `admin-api` keeps both in memory and only hides them.
-3. **Purge must reach the routing index.** `ports.MockIndex.Apply` removes only mocks marked deleted; an expired mock that is purged without being deleted stays indexed (mock-engine Risks). The purge needs a way to drop purged IDs from the index, for example a new `Remove` method on the port.
-4. **Rebuild before readiness.** Call `engine.RebuildIndex` after opening the store and before `httpmock.Readiness.Set(true)` (mock-engine ADR-004, ADR-007), so `/_mockserver/readyz` answers `503` until the index is loaded.
-
 ## For `mongo-storage`
 
 1. **Write lock ignores cancellation.** `admin.Service` serializes writes with a `sync.Mutex` held from the first read to the save (admin-api ADR-003). A request whose client has gone still waits for the lock. This is harmless with the in-memory repository, but under a networked repository a slow save would queue abandoned requests. Decide on a context-aware lock (for example a one-slot channel with `select` on `ctx.Done()`), together with storage-level uniqueness for several instances.
