@@ -123,6 +123,32 @@ func (r *Repository) Purge(ctx context.Context, now time.Time, limit int) ([]*mo
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	out := r.purgeable(now, limit)
+	for _, m := range out {
+		delete(r.mocks, m.ID())
+	}
+	return out, nil
+}
+
+// Purgeable returns, without removing them, the mocks Purge would remove
+// with the same arguments. The embedded repository selects with it, deletes
+// the records from its file and then calls Delete (embedded-storage
+// ADR-002).
+func (r *Repository) Purgeable(ctx context.Context, now time.Time, limit int) ([]*mock.Mock, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		return nil, errBadLimit
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.purgeable(now, limit), nil
+}
+
+// purgeable returns the first limit mocks, in listing order, that are
+// purgeable at now. The caller holds r.mu.
+func (r *Repository) purgeable(now time.Time, limit int) []*mock.Mock {
 	var out []*mock.Mock
 	for _, m := range r.mocks {
 		if m.Purgeable(now) {
@@ -133,10 +159,19 @@ func (r *Repository) Purge(ctx context.Context, now time.Time, limit int) ([]*mo
 	if len(out) > limit {
 		out = out[:limit:limit]
 	}
-	for _, m := range out {
-		delete(r.mocks, m.ID())
+	return out
+}
+
+// Delete removes the mocks with the given IDs, in any state, under one
+// write lock; unknown IDs are ignored. It is not part of
+// ports.MockRepository: the embedded repository uses it to drop from its
+// cache exactly the records it deleted.
+func (r *Repository) Delete(ids ...mock.ID) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, id := range ids {
+		delete(r.mocks, id)
 	}
-	return out, nil
 }
 
 // sortByPosition sorts ms in listing order (ports.Position.Less).

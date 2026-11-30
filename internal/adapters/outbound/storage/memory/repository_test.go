@@ -453,3 +453,51 @@ func TestRepositoryPurge_BadLimitOrCancelled_Errors(t *testing.T) {
 		t.Error("a failed Purge removed the mock")
 	}
 }
+
+// covers: FR-008
+func TestRepositoryPurgeable_SameSelectionAsPurgeWithoutRemoving(t *testing.T) {
+	f := newPurgeFixture(t)
+	r := newRepo(t, f.all()...)
+	ctx := context.Background()
+
+	got, err := r.Purgeable(ctx, purgeNow, 2)
+
+	if err != nil || len(got) != 2 || got[0].ID() != f.expired[0].ID() || got[1].ID() != f.expired[1].ID() {
+		t.Fatalf("Purgeable(limit 2) = %d mocks, %v; want the first two in listing order", len(got), err)
+	}
+	for _, m := range f.all() {
+		if _, err := r.Get(ctx, m.ID()); err != nil {
+			t.Fatalf("Purgeable removed %s", m.ID())
+		}
+	}
+	removed, err := r.Purge(ctx, purgeNow, 2)
+	if err != nil || removed[0] != got[0] || removed[1] != got[1] {
+		t.Fatal("Purge with the same arguments removed other mocks")
+	}
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := r.Purgeable(cctx, purgeNow, 1); !errors.Is(err, context.Canceled) {
+		t.Errorf("Purgeable(cancelled) error = %v", err)
+	}
+	if _, err := r.Purgeable(ctx, purgeNow, 0); err == nil {
+		t.Error("Purgeable(limit 0) succeeded")
+	}
+}
+
+// covers: FR-008
+func TestRepositoryDelete_RemovesGivenIDsInAnyState(t *testing.T) {
+	f := newPurgeFixture(t)
+	r := newRepo(t, f.all()...)
+	ctx := context.Background()
+
+	r.Delete(f.active.ID(), f.retentionEnded[0].ID(), idFor(t, 999))
+
+	for _, m := range []*mock.Mock{f.active, f.retentionEnded[0]} {
+		if _, err := r.Get(ctx, m.ID()); !errors.Is(err, mock.ErrMockNotFound) {
+			t.Errorf("Get(%s) after Delete = %v, want not found", m.ID(), err)
+		}
+	}
+	if _, err := r.Get(ctx, f.restorable.ID()); err != nil {
+		t.Errorf("Delete removed a mock it was not given: %v", err)
+	}
+}
