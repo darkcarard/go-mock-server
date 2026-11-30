@@ -42,6 +42,10 @@ func (r *listRepo) FindByShape(context.Context, mock.Namespace, mock.Method, str
 
 func (r *listRepo) Save(context.Context, ...*mock.Mock) error { return errors.New("unused") }
 
+func (r *listRepo) Purge(context.Context, time.Time, int) ([]*mock.Mock, error) {
+	return nil, errors.New("unused")
+}
+
 // countingIndex records every Apply call.
 type countingIndex struct {
 	*fakeIndex

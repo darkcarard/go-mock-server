@@ -145,3 +145,60 @@ func BenchmarkResolve_DuringWrites(b *testing.B) {
 	close(stop)
 	wg.Wait()
 }
+
+// BenchmarkResolve_DuringPurge measures resolution for the NFR-001 workload
+// while a writer removes 10,000 purged mocks from the same namespaces in
+// batches of 1,000, then indexes them again, over and over, as a purge pass
+// does (embedded-storage ADR-006).
+//
+// covers: NFR-003
+func BenchmarkResolve_DuringPurge(b *testing.B) {
+	x := populated(b)
+	purged := make([]*mock.Mock, 0, benchNamespaces*benchPerNS)
+	for n := range benchNamespaces {
+		for i := range benchPerNS {
+			purged = append(purged, newMock(b, 2_000_000+n*benchPerNS+i, fmt.Sprintf("suite-%d", n), "GET", fmt.Sprintf("/purged/r%d/{id}", i)))
+		}
+	}
+	x.Apply(purged...)
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		ids := make([]mock.ID, 0, 1000)
+		for {
+			for start := 0; start < len(purged); start += 1000 {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				ids = ids[:0]
+				for _, m := range purged[start : start+1000] {
+					ids = append(ids, m.ID())
+				}
+				x.Remove(ids...)
+			}
+			x.Apply(purged...)
+		}
+	})
+	reqs := make([]mock.Request, 64)
+	for i := range reqs {
+		reqs[i] = benchRequest(i%benchNamespaces, (i*3)%(benchPerNS-1))
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		var buf [8]*mock.Mock
+		i := 0
+		for pb.Next() {
+			if !resolve(x, reqs[i%len(reqs)], buf[:]) {
+				b.Error("no match")
+				return
+			}
+			i++
+		}
+	})
+	b.StopTimer()
+	close(stop)
+	wg.Wait()
+}

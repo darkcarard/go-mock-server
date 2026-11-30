@@ -80,4 +80,10 @@ type MockRepository interface {
 	// no-op that returns nil. Every mock must be non-nil; passing a nil mock
 	// is a caller bug.
 	Save(ctx context.Context, ms ...*mock.Mock) error
+
+	// Purge removes up to limit mocks for which Purgeable(now) holds and
+	// returns them, in listing order (embedded-storage FR-008, ADR-006). It
+	// removes all of them or none: on error the repository is unchanged.
+	// limit must be positive; a non-positive limit is a caller bug.
+	Purge(ctx context.Context, now time.Time, limit int) ([]*mock.Mock, error)
 }

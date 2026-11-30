@@ -330,3 +330,126 @@ func TestRepository_SaveSeveral_ReadersSeeAllOrNone(t *testing.T) {
 		t.Fatalf("%d mocks stored, want %d", got, batches*size)
 	}
 }
+
+// purgeFixture is the population of AC-021: 3 expired mocks (one of them
+// also deleted), 2 deleted mocks past purge_at, 1 deleted mock within its
+// retention and 1 active mock, at purgeNow.
+type purgeFixture struct {
+	expired, retentionEnded []*mock.Mock
+	restorable, active      *mock.Mock
+}
+
+var purgeNow = t0.Add(2 * time.Hour)
+
+func newPurgeFixture(t *testing.T) purgeFixture {
+	t.Helper()
+	day := 24 * time.Hour
+	return purgeFixture{
+		expired: []*mock.Mock{
+			build(t, spec{n: 1, ttl: 60}),
+			build(t, spec{n: 2, ttl: 3600}),
+			build(t, spec{n: 3, ttl: 60}).MarkDeleted("bob", t0, day), // expired within its retention
+		},
+		retentionEnded: []*mock.Mock{
+			build(t, spec{n: 4}).MarkDeleted("bob", t0, time.Hour),
+			build(t, spec{n: 5}).MarkDeleted("alice", t0, 2*time.Hour), // purge_at == purgeNow
+		},
+		restorable: build(t, spec{n: 6}).MarkDeleted("bob", t0, day),
+		active:     build(t, spec{n: 7, ttl: 86400}),
+	}
+}
+
+func (f purgeFixture) all() []*mock.Mock {
+	return append(append(append([]*mock.Mock{}, f.expired...), f.retentionEnded...), f.restorable, f.active)
+}
+
+// covers: FR-008, AC-021
+func TestRepositoryPurge_MixedStates_RemovesOnlyExpiredAndRetentionEnded(t *testing.T) {
+	f := newPurgeFixture(t)
+	r := newRepo(t, f.all()...)
+
+	got, err := r.Purge(context.Background(), purgeNow, 100)
+
+	if err != nil {
+		t.Fatalf("Purge() error = %v", err)
+	}
+	ids := make([]mock.ID, len(got))
+	for i, m := range got {
+		ids[i] = m.ID()
+	}
+	assertIDs(t, ids, append(append([]*mock.Mock{}, f.expired...), f.retentionEnded...)...)
+	for _, m := range got {
+		if _, err := r.Get(context.Background(), m.ID()); !errors.Is(err, mock.ErrMockNotFound) {
+			t.Errorf("Get(%s) after Purge = %v, want not found", m.ID(), err)
+		}
+	}
+	for _, m := range []*mock.Mock{f.restorable, f.active} {
+		if _, err := r.Get(context.Background(), m.ID()); err != nil {
+			t.Errorf("Get(%s) after Purge = %v, want it kept", m.ID(), err)
+		}
+	}
+}
+
+// covers: FR-008
+func TestRepositoryPurge_Limit_RemovesFirstInListingOrder(t *testing.T) {
+	f := newPurgeFixture(t)
+	r := newRepo(t, f.all()...)
+
+	first, err := r.Purge(context.Background(), purgeNow, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rest, err := r.Purge(context.Background(), purgeNow, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := r.Purge(context.Background(), purgeNow, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(first) != 2 || first[0].ID() != f.expired[0].ID() || first[1].ID() != f.expired[1].ID() {
+		t.Fatalf("first batch = %d mocks, want the first two in listing order", len(first))
+	}
+	if len(rest) != 3 {
+		t.Fatalf("second batch = %d mocks, want the remaining 3", len(rest))
+	}
+	if len(again) != 0 {
+		t.Fatalf("third batch = %d mocks, want none", len(again))
+	}
+}
+
+// covers: FR-008, AC-022
+func TestRepositoryPurge_RestoredBeforePurgeAt_Kept(t *testing.T) {
+	deleted := build(t, spec{n: 1}).MarkDeleted("bob", t0, time.Hour)
+	r := newRepo(t, deleted)
+	if err := r.Save(context.Background(), deleted.Restored()); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := r.Purge(context.Background(), t0.Add(2*time.Hour), 100)
+
+	if err != nil || len(got) != 0 {
+		t.Fatalf("Purge() = %d mocks, %v; want none", len(got), err)
+	}
+	assertIDs(t, list(t, r, ports.ListQuery{Now: t0.Add(2 * time.Hour)}), deleted)
+}
+
+// covers: FR-008
+func TestRepositoryPurge_BadLimitOrCancelled_Errors(t *testing.T) {
+	r := newRepo(t, build(t, spec{n: 1, ttl: 60}))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if _, err := r.Purge(ctx, purgeNow, 10); !errors.Is(err, context.Canceled) {
+		t.Errorf("Purge(cancelled) error = %v, want context.Canceled", err)
+	}
+	for _, limit := range []int{0, -1} {
+		if _, err := r.Purge(context.Background(), purgeNow, limit); err == nil {
+			t.Errorf("Purge(limit %d) succeeded, want an error", limit)
+		}
+	}
+	if _, err := r.Get(context.Background(), idFor(t, 1)); err != nil {
+		t.Error("a failed Purge removed the mock")
+	}
+}

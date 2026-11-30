@@ -1,8 +1,8 @@
 // Package memory is a volatile, in-memory implementation of
-// ports.MockRepository (admin-api ADR-004). Mocks are lost on restart and
-// nothing is ever removed: expired mocks and deleted mocks past their
-// retention stay in memory, hidden, until a persistent adapter brings a
-// background purge.
+// ports.MockRepository (admin-api ADR-004). Mocks are lost on restart.
+// Expired mocks and deleted mocks past their retention stay in memory,
+// hidden, until Purge removes them (embedded-storage FR-008). The embedded
+// repository also uses it as its cache (embedded-storage ADR-002).
 package memory
 
 import (
@@ -10,6 +10,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/darkcarard/go-mock-server/internal/domain/mock"
 	"github.com/darkcarard/go-mock-server/internal/ports"
@@ -17,6 +18,9 @@ import (
 
 // errNilMock reports a Save call with a nil mock, a caller bug.
 var errNilMock = errors.New("memory repository: nil mock")
+
+// errBadLimit reports a Purge call with a non-positive limit, a caller bug.
+var errBadLimit = errors.New("memory repository: purge limit must be positive")
 
 // Repository stores mocks in a map guarded by a read-write mutex. The zero
 // value is not usable; create one with New. It is safe for concurrent use.
@@ -80,17 +84,7 @@ func (r *Repository) List(ctx context.Context, q ports.ListQuery) ([]*mock.Mock,
 	}
 	r.mu.RUnlock()
 
-	slices.SortFunc(out, func(a, b *mock.Mock) int {
-		pa, pb := position(a), position(b)
-		switch {
-		case pa.Less(pb):
-			return -1
-		case pb.Less(pa):
-			return 1
-		default:
-			return 0
-		}
-	})
+	sortByPosition(out)
 	if q.Limit > 0 && len(out) > q.Limit {
 		out = out[:q.Limit:q.Limit]
 	}
@@ -116,6 +110,48 @@ func (r *Repository) Save(ctx context.Context, ms ...*mock.Mock) error {
 		r.mocks[m.ID()] = m
 	}
 	return nil
+}
+
+// Purge removes up to limit mocks that are purgeable at now, the first ones
+// in listing order, under one write lock, and returns them.
+func (r *Repository) Purge(ctx context.Context, now time.Time, limit int) ([]*mock.Mock, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		return nil, errBadLimit
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []*mock.Mock
+	for _, m := range r.mocks {
+		if m.Purgeable(now) {
+			out = append(out, m)
+		}
+	}
+	sortByPosition(out)
+	if len(out) > limit {
+		out = out[:limit:limit]
+	}
+	for _, m := range out {
+		delete(r.mocks, m.ID())
+	}
+	return out, nil
+}
+
+// sortByPosition sorts ms in listing order (ports.Position.Less).
+func sortByPosition(ms []*mock.Mock) {
+	slices.SortFunc(ms, func(a, b *mock.Mock) int {
+		pa, pb := position(a), position(b)
+		switch {
+		case pa.Less(pb):
+			return -1
+		case pb.Less(pa):
+			return 1
+		default:
+			return 0
+		}
+	})
 }
 
 func position(m *mock.Mock) ports.Position {
