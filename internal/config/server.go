@@ -29,10 +29,30 @@ const (
 	// EnvNoMatchStatus is the status of the no-match response (mock-engine
 	// FR-008).
 	EnvNoMatchStatus = "MOCKSERVER_NO_MATCH_STATUS"
+	// EnvStorage selects the storage mode (embedded-storage FR-004).
+	EnvStorage = "MOCKSERVER_STORAGE"
+	// EnvDataDir is the embedded store's data directory (embedded-storage
+	// FR-003).
+	EnvDataDir = "MOCKSERVER_DATA_DIR"
+	// EnvPurgeInterval is the time between background purge passes, in
+	// seconds (embedded-storage FR-008).
+	EnvPurgeInterval = "MOCKSERVER_PURGE_INTERVAL_SECONDS"
+)
+
+// Storage is a storage mode (embedded-storage FR-004).
+type Storage string
+
+// The storage modes.
+const (
+	// StorageEmbedded keeps mocks in a file in the data directory.
+	StorageEmbedded Storage = "embedded"
+	// StorageMemory keeps mocks only while the process runs.
+	StorageMemory Storage = "memory"
 )
 
 // Defaults of the server configuration (admin-api FR-001, FR-002;
-// mock-engine FR-001, FR-008 for DefaultDataAddr and DefaultNoMatchStatus).
+// mock-engine FR-001, FR-008 for DefaultDataAddr and DefaultNoMatchStatus;
+// embedded-storage FR-003, FR-004, FR-008 for the storage settings).
 const (
 	DefaultAdminAddr          = "127.0.0.1:8081"
 	DefaultMaxBodyBytes       = 262144
@@ -45,6 +65,9 @@ const (
 	DefaultMaxRenderedBytes   = 1048576
 	DefaultDataAddr           = "127.0.0.1:8080"
 	DefaultNoMatchStatus      = 404
+	DefaultStorage            = StorageEmbedded
+	DefaultDataDir            = "./data"
+	DefaultPurgeSeconds       = 60
 )
 
 // Bounds of the no-match status (mock-engine FR-008).
@@ -53,7 +76,8 @@ const (
 	maxNoMatchStatus = 599
 )
 
-// maxQuotedValue caps how much of a rejected numeric value an error quotes.
+// maxQuotedValue caps how much of a rejected numeric or storage-mode value
+// an error quotes.
 const maxQuotedValue = 32
 
 // Server is the validated server configuration.
@@ -76,17 +100,30 @@ type Server struct {
 	// NoMatchStatus is the status of the Data Plane no-match response, from
 	// 400 to 599 (mock-engine FR-008).
 	NoMatchStatus int
+	// Storage is the storage mode (embedded-storage FR-004).
+	Storage Storage
+	// DataDir is the embedded store's directory, relative to the working
+	// directory unless absolute. Memory mode ignores it (embedded-storage
+	// FR-003).
+	DataDir string
+	// PurgeInterval is the time between background purge passes
+	// (embedded-storage FR-008).
+	PurgeInterval time.Duration
 }
 
 // LoadServer reads the MOCKSERVER_* server variables through lookupEnv
-// (typically os.LookupEnv). An unset or empty variable takes its default.
+// (typically os.LookupEnv). An unset or empty variable takes its default,
+// except MOCKSERVER_DATA_DIR: set to an empty value it is an error, since an
+// empty path would silently mean the working directory (embedded-storage
+// ADR-008). An empty MOCKSERVER_STORAGE therefore selects embedded.
 // Every numeric value must be a positive base-10 integer that fits its
 // field; the body limit and the rendered-size limit must not be smaller than
 // the template limit. The no-match status is an integer from 400 to 599, and
 // the Admin and Data Plane addresses must differ unless either port is 0
-// (mock-engine ADR-010).
-// All problems are reported together, each naming its variable; numeric
-// values are quoted (at most 32 bytes), the address is not.
+// (mock-engine ADR-010). The storage mode is embedded or memory.
+// All problems are reported together, each naming its variable; rejected
+// numeric and storage-mode values are quoted (at most 32 bytes), the
+// addresses and the data directory are not.
 func LoadServer(lookupEnv func(string) (string, bool)) (Server, error) {
 	l := loader{lookupEnv: lookupEnv}
 	cfg := Server{
@@ -103,6 +140,9 @@ func LoadServer(lookupEnv func(string) (string, bool)) (Server, error) {
 		Retention:        time.Duration(l.positive(EnvDeletedRetention, DefaultRetentionSeconds, math.MaxInt64/int64(time.Second))) * time.Second,
 		MaxRenderedBytes: int(l.positive(EnvMaxRenderedBytes, DefaultMaxRenderedBytes, math.MaxInt)),
 		NoMatchStatus:    l.noMatchStatus(EnvNoMatchStatus, DefaultNoMatchStatus),
+		Storage:          l.storage(EnvStorage, DefaultStorage),
+		DataDir:          l.dataDir(EnvDataDir, DefaultDataDir),
+		PurgeInterval:    time.Duration(l.positive(EnvPurgeInterval, DefaultPurgeSeconds, math.MaxInt64/int64(time.Second))) * time.Second,
 	}
 	// Checked whenever both addresses are valid ("" marks a failed one).
 	if cfg.AdminAddr != "" && cfg.DataAddr != "" && sameListenAddr(cfg.AdminAddr, cfg.DataAddr) {
@@ -181,6 +221,35 @@ func (l *loader) noMatchStatus(name string, def int) int {
 		return 0
 	}
 	return n
+}
+
+// storage reads a storage mode. Unset or empty, it takes def, like the
+// other variables.
+func (l *loader) storage(name string, def Storage) Storage {
+	v, ok := l.value(name)
+	if !ok {
+		return def
+	}
+	switch s := Storage(v); s {
+	case StorageEmbedded, StorageMemory:
+		return s
+	}
+	l.errs = append(l.errs, fmt.Errorf("%s must be %q or %q, got %q", name, StorageEmbedded, StorageMemory, quoted(v)))
+	return ""
+}
+
+// dataDir reads a directory path. Unset, it takes def; set to an empty
+// value, it is an error, since an empty path would silently mean the
+// working directory.
+func (l *loader) dataDir(name, def string) string {
+	v, set := l.lookupEnv(name)
+	switch {
+	case !set:
+		return def
+	case v == "":
+		l.errs = append(l.errs, fmt.Errorf("%s must not be empty", name))
+	}
+	return v
 }
 
 // sameListenAddr reports whether two valid host:port addresses name the same
