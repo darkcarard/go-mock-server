@@ -608,6 +608,19 @@ func TestListHandler_BadParameters_InvalidQueryNamingIt(t *testing.T) {
 	}
 }
 
+// covers: mock-engine/FR-012
+func TestListHandler_ReservedPathFilter_400InvalidQueryNamingPrefix(t *testing.T) {
+	a := newAPI(t)
+	for _, path := range reservedPaths {
+		t.Run(path, func(t *testing.T) {
+			got := assertAPIError(t, a.do(t, http.MethodGet, pathMocks+"?path="+path, bobKey, ""), 400, CodeInvalidQuery)
+			if !strings.Contains(got.Message, "path") || !strings.Contains(got.Message, "reserved for server endpoints") {
+				t.Fatalf("message %q does not name the path parameter and the reserved prefix", got.Message)
+			}
+		})
+	}
+}
+
 // covers: FR-012, FR-010
 func TestListHandler_DeletedTrue_ShowsDeletionFields(t *testing.T) {
 	a := newAPI(t)

@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/darkcarard/go-mock-server/internal/adapters/inbound/httpmock"
 )
 
 // HTTP server timeouts and the graceful shutdown budget (ADR-008, FR-003).
@@ -37,10 +39,10 @@ func serve(ctx context.Context, name string, ln net.Listener, handler http.Handl
 // that runs once the listener is closed, for tests.
 //
 // Every request context derives from a base context that is cancelled, with
-// the cause errShutdownTimedOut, when the shutdown budget runs out, just
-// before Close, so a handler waiting on its context, such as a pending Data
-// Plane delay, returns at once instead of outliving the shutdown
-// (mock-engine FR-002, ADR-007).
+// the cause httpmock.ErrServerShutdown, when the shutdown budget runs out,
+// just before Close, so a handler waiting on its context, such as a pending
+// Data Plane delay, returns at once instead of outliving the shutdown, and
+// the Data Plane logs it as server_shutdown (mock-engine FR-002, ADR-007).
 func serveWith(ctx context.Context, name string, ln net.Listener, handler http.Handler, timeout time.Duration, onShutdown func()) error {
 	base, cancelBase := context.WithCancelCause(context.Background())
 	defer cancelBase(nil)
@@ -69,7 +71,7 @@ func serveWith(ctx context.Context, name string, ln net.Listener, handler http.H
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		cancelBase(errShutdownTimedOut)
+		cancelBase(httpmock.ErrServerShutdown)
 		_ = srv.Close()
 		<-served
 		return fmt.Errorf("%s: %w: %w", name, errShutdownTimedOut, err)

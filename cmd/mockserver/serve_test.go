@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/darkcarard/go-mock-server/internal/adapters/inbound/httpmock"
 )
 
 // blockingHandler answers 200 "done" once release is closed, and signals on
@@ -166,8 +168,8 @@ func TestServe_HandlerWaitingOnContext_CancelledAtEndOfBudget(t *testing.T) {
 	case err := <-handlerDone:
 		// The cause shows the base context was cancelled before Close,
 		// which would cancel the request with a plain context.Canceled.
-		if !errors.Is(err, errShutdownTimedOut) {
-			t.Fatalf("handler context cause = %v, want errShutdownTimedOut", err)
+		if !errors.Is(err, httpmock.ErrServerShutdown) {
+			t.Fatalf("handler context cause = %v, want httpmock.ErrServerShutdown", err)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the handler kept waiting after the shutdown budget ran out")
