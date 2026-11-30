@@ -56,3 +56,15 @@ func (m *Mock) IsDeleted() bool {
 func (m *Mock) IsRestorable(now time.Time) bool {
 	return m.IsDeleted() && now.Before(m.purgeAt) && m.notExpired(now)
 }
+
+// Purgeable reports whether the background purge may remove m at now: it is
+// expired, whether or not it was also deleted, or it is deleted and its
+// purge_at has been reached (embedded-storage FR-008). An active mock and a
+// deleted mock still within its retention period are never purgeable, so a
+// purgeable mock is invisible to every use case and cannot come back.
+func (m *Mock) Purgeable(now time.Time) bool {
+	if !m.notExpired(now) {
+		return true
+	}
+	return m.IsDeleted() && !now.Before(m.purgeAt)
+}

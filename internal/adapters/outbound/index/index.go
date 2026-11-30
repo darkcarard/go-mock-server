@@ -35,11 +35,12 @@ type snapshot struct {
 }
 
 // Index is a ports.MockIndex. Create one with New. It is safe for
-// concurrent use: Candidates is lock-free, Apply calls are serialized.
+// concurrent use: Candidates is lock-free, Apply and Remove calls are
+// serialized.
 type Index struct {
 	current atomic.Pointer[snapshot]
 
-	mu    sync.Mutex                     // serializes Apply
+	mu    sync.Mutex                     // serializes Apply and Remove
 	byKey map[key]map[mock.ID]*mock.Mock // writer-side source of truth
 	keyOf map[mock.ID]key                // where each indexed mock lives
 }
@@ -89,10 +90,37 @@ func (x *Index) Apply(ms ...*mock.Mock) {
 		x.keyOf[id] = k
 		dirty[k] = struct{}{}
 	}
-	if len(dirty) == 0 {
-		return // only deletions of mocks that were not indexed
-	}
+	x.publish(dirty)
+}
 
+// Remove drops the mocks with the given IDs; unknown IDs are ignored. Only
+// the tries of the affected keys are rebuilt, and the new snapshot is
+// published with one atomic store, as in Apply.
+func (x *Index) Remove(ids ...mock.ID) {
+	if len(ids) == 0 {
+		return
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+
+	dirty := make(map[key]struct{})
+	for _, id := range ids {
+		if k, ok := x.keyOf[id]; ok {
+			delete(x.byKey[k], id)
+			delete(x.keyOf, id)
+			dirty[k] = struct{}{}
+		}
+	}
+	x.publish(dirty)
+}
+
+// publish rebuilds the tries of the dirty keys from the writer-side maps and
+// swaps in a new snapshot that shares every other trie. It must be called
+// with x.mu held; no dirty key publishes nothing.
+func (x *Index) publish(dirty map[key]struct{}) {
+	if len(dirty) == 0 {
+		return
+	}
 	prev := x.current.Load()
 	tries := make(map[key]*node, len(prev.tries)+len(dirty))
 	for k, root := range prev.tries {

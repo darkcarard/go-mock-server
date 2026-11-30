@@ -56,20 +56,23 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// Listening log messages.
+// Startup log messages.
 const (
-	adminListening = "admin API listening"
-	dataListening  = "data plane listening"
+	adminListening   = "admin API listening"
+	dataListening    = "data plane listening"
+	storageLoadedMsg = "storage loaded"
 )
 
-// stderrWatch collects the process's stderr and reports the addresses of
-// the listening log records.
+// stderrWatch collects the process's stderr, reports the addresses of the
+// listening log records and closes loaded at the "storage loaded" record.
 type stderrWatch struct {
-	mu       sync.Mutex
-	all      bytes.Buffer
-	partial  []byte
-	addr     chan string // admin API
-	dataAddr chan string // data plane
+	mu        sync.Mutex
+	all       bytes.Buffer
+	partial   []byte
+	addr      chan string // admin API
+	dataAddr  chan string // data plane
+	loaded    chan struct{}
+	sawLoaded bool
 }
 
 func (w *stderrWatch) Write(p []byte) (int, error) {
@@ -93,6 +96,11 @@ func (w *stderrWatch) Write(p []byte) (int, error) {
 				ch = w.addr
 			case dataListening:
 				ch = w.dataAddr
+			case storageLoadedMsg:
+				if !w.sawLoaded {
+					w.sawLoaded = true
+					close(w.loaded)
+				}
 			}
 			if ch != nil {
 				select {
@@ -119,17 +127,36 @@ type proc struct {
 	exited chan error
 }
 
-// start runs the binary with exactly env as its environment.
+// start runs the binary with env as its environment, plus a temporary
+// MOCKSERVER_DATA_DIR when env sets neither it nor MOCKSERVER_STORAGE, so
+// no test writes a data directory into the package.
 func start(t *testing.T, env map[string]string) *proc {
 	t.Helper()
+	_, hasDir := env["MOCKSERVER_DATA_DIR"]
+	_, hasStorage := env["MOCKSERVER_STORAGE"]
+	if !hasDir && !hasStorage {
+		withDir := map[string]string{"MOCKSERVER_DATA_DIR": t.TempDir()}
+		for k, v := range env {
+			withDir[k] = v
+		}
+		env = withDir
+	}
+	return startIn(t, env, "")
+}
+
+// startIn runs the binary in working directory wd ("" for the test's own)
+// with exactly env as its environment.
+func startIn(t *testing.T, env map[string]string, wd string) *proc {
+	t.Helper()
 	cmd := exec.Command(binary)
+	cmd.Dir = wd
 	for k, v := range env {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
 	if cmd.Env == nil {
 		cmd.Env = []string{}
 	}
-	w := &stderrWatch{addr: make(chan string, 1), dataAddr: make(chan string, 1)}
+	w := &stderrWatch{addr: make(chan string, 1), dataAddr: make(chan string, 1), loaded: make(chan struct{})}
 	cmd.Stderr = w
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -145,18 +172,35 @@ func start(t *testing.T, env map[string]string) *proc {
 	return p
 }
 
-// listening waits for the Admin listening log record and returns its
-// address.
+// listening waits for the Admin listening log record and for the store to
+// be loaded, and returns the Admin address.
 func (p *proc) listening(t *testing.T) string {
 	t.Helper()
-	return p.await(t, p.stderr.addr)
+	addr := p.await(t, p.stderr.addr)
+	p.awaitLoaded(t)
+	return addr
 }
 
-// dataListening waits for the Data Plane listening log record and returns
-// its address. The Admin record is logged first.
+// dataListening waits for the Data Plane listening log record and for the
+// store to be loaded, and returns the Data Plane address. The Admin record
+// is logged first.
 func (p *proc) dataListening(t *testing.T) string {
 	t.Helper()
-	return p.await(t, p.stderr.dataAddr)
+	addr := p.await(t, p.stderr.dataAddr)
+	p.awaitLoaded(t)
+	return addr
+}
+
+// awaitLoaded waits for the "storage loaded" log record.
+func (p *proc) awaitLoaded(t *testing.T) {
+	t.Helper()
+	select {
+	case <-p.stderr.loaded:
+	case err := <-p.exited:
+		t.Fatalf("mockserver exited before loading its store: %v; stderr %s", err, p.stderr)
+	case <-time.After(waitLimit):
+		t.Fatalf("mockserver did not load its store; stderr %s", p.stderr)
+	}
 }
 
 func (p *proc) await(t *testing.T, ch <-chan string) string {

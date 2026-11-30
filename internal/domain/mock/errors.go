@@ -7,6 +7,7 @@ package mock
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 )
 
@@ -24,7 +25,29 @@ var (
 	// ErrMockNotFound reports an ID that does not name a mock in the state
 	// the operation needs (for example, an active mock for an update).
 	ErrMockNotFound = errors.New("mock not found")
+	// ErrInvalidSnapshot reports a snapshot whose server-side state no
+	// constructor could have produced, such as stored data that was damaged
+	// (embedded-storage FR-006).
+	ErrInvalidSnapshot = errors.New("invalid mock snapshot")
 )
+
+// SnapshotError reports an inconsistent snapshot. ID is the snapshot's ID as
+// stored, which may itself be the invalid part. It matches
+// ErrInvalidSnapshot.
+type SnapshotError struct {
+	ID     ID
+	Reason string
+}
+
+// Error implements error.
+func (e *SnapshotError) Error() string {
+	return ErrInvalidSnapshot.Error() + " " + strconv.Quote(string(e.ID)) + ": " + e.Reason
+}
+
+// Is reports whether target is ErrInvalidSnapshot.
+func (e *SnapshotError) Is(target error) bool {
+	return target == ErrInvalidSnapshot
+}
 
 // FieldError is one validation failure. Field is the name of the offending
 // field as the user wrote it (for example "namespace" or "headers[X-Env]").

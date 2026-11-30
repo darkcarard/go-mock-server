@@ -882,3 +882,110 @@ func TestHandler_DelayMockChangesDuringWait_ResolvedResponseSent(t *testing.T) {
 		})
 	}
 }
+
+// countingEngine is an Engine that counts Resolve calls and never matches.
+type countingEngine struct {
+	resolves atomic.Int64
+}
+
+func (e *countingEngine) Resolve(context.Context, mock.Request) (engine.Match, bool, error) {
+	e.resolves.Add(1)
+	return engine.Match{}, false, nil
+}
+
+func (e *countingEngine) Render(engine.Match, mock.RequestAttributes, []byte) (mock.Rendered, error) {
+	return mock.Rendered{}, errors.New("unused")
+}
+
+func (e *countingEngine) DelayFor(engine.Match) time.Duration { return 0 }
+
+func (e *countingEngine) Wait(context.Context, time.Duration) error { return nil }
+
+// notReady fails unless rec is the 503 not_ready engine response.
+func notReady(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	var body engineError
+	if rec.Code != http.StatusServiceUnavailable || json.Unmarshal(rec.Body.Bytes(), &body) != nil ||
+		body.Error.Code != "not_ready" || body.Error.Message != "the server is loading its mocks" {
+		t.Fatalf("response = %d %s, want 503 not_ready", rec.Code, rec.Body)
+	}
+	if rec.Header().Get("Content-Type") != "application/json" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("headers = %v, want the engine response headers", rec.Header())
+	}
+}
+
+// covers: FR-007, AC-018
+func TestHandler_NotLoaded_HealthEndpointsServed(t *testing.T) {
+	ready := &Readiness{}
+	h := newHarness(t, Options{Readiness: ready, Loaded: func() bool { return false }})
+
+	healthz := h.serve("GET", "/_mockserver/healthz")
+	readyz := h.serve("GET", "/_mockserver/readyz")
+	ready.Set(true)
+	readyzSet := h.serve("GET", "/_mockserver/readyz")
+
+	if healthz.Code != http.StatusOK || healthz.Body.String() != `{"status":"ok"}` {
+		t.Fatalf("healthz = %d %s, want 200 {\"status\":\"ok\"}", healthz.Code, healthz.Body)
+	}
+	if readyz.Code != http.StatusServiceUnavailable || readyz.Body.String() != `{"status":"not_ready"}` {
+		t.Fatalf("readyz = %d %s, want 503 {\"status\":\"not_ready\"}", readyz.Code, readyz.Body)
+	}
+	if readyzSet.Code != http.StatusOK {
+		t.Fatalf("readyz once readiness is set = %d, want 200 (it answers per readiness)", readyzSet.Code)
+	}
+	if rec := h.serve("GET", "/_mockserver/unknown"); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown reserved path = %d, want 404 as before", rec.Code)
+	}
+}
+
+// covers: FR-007, AC-019
+func TestHandler_NotLoaded_EveryOtherRequest503WithoutResolving(t *testing.T) {
+	eng := &countingEngine{}
+	logs := &logBuffer{}
+	handler := NewHandler(eng, Options{
+		Loaded: func() bool { return false },
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)),
+	})
+	requests := []*http.Request{
+		httptest.NewRequest("GET", "/items", nil),
+		httptest.NewRequest("POST", "/items/1?x=1", strings.NewReader(`{"a":1}`)),
+		httptest.NewRequest("DELETE", "/", nil),
+	}
+	invalidNS := httptest.NewRequest("GET", "/items", nil)
+	invalidNS.Header.Set(HeaderNamespace, "Not Valid!")
+	requests = append(requests, invalidNS)
+
+	for _, r := range requests {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, r)
+		notReady(t, rec)
+	}
+
+	if n := eng.resolves.Load(); n != 0 {
+		t.Fatalf("Resolve called %d times while loading, want 0", n)
+	}
+	recs := logs.records(t)
+	if len(recs) != len(requests) {
+		t.Fatalf("%d log records, want one per request (%d)", len(recs), len(requests))
+	}
+	for _, rec := range recs {
+		if rec["outcome"] != "not_ready" || rec["status"] != float64(http.StatusServiceUnavailable) {
+			t.Fatalf("log record = %v, want outcome not_ready and status 503", rec)
+		}
+	}
+}
+
+// covers: FR-007
+func TestHandler_NotLoaded_ServesOnceLoadedOrWithoutGate(t *testing.T) {
+	var loaded atomic.Bool
+	gated := newHarness(t, Options{Loaded: loaded.Load})
+	gated.add(labelled("", "GET", "/items", "a"))
+	ungated := newHarness(t, Options{})
+	ungated.add(labelled("", "GET", "/items", "a"))
+
+	notReady(t, gated.serve("GET", "/items"))
+	loaded.Store(true)
+
+	answeredBy(t, gated.serve("GET", "/items"), "a")
+	answeredBy(t, ungated.serve("GET", "/items"), "a")
+}

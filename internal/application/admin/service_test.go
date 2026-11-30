@@ -278,6 +278,41 @@ func TestCreateMock_SaveFails_RepositoryUnchanged(t *testing.T) {
 	}
 }
 
+// covers: FR-002, AC-009
+func TestCreateMock_StorageFailure_NothingIndexedAndRetrySucceeds(t *testing.T) {
+	f := newFixture(t)
+	f.repo.setFailSave(true)
+
+	_, err := f.svc.CreateMock(context.Background(), alice, def("team-a", "/items"))
+
+	if !errors.Is(err, errSaveFailed) {
+		t.Fatalf("error = %v, want the storage failure", err)
+	}
+	if n := f.index.applyCount(); n != 0 {
+		t.Fatalf("index.Apply called %d times after a failed save, want 0", n)
+	}
+	if got := f.index.Candidates("team-a", "GET", []string{"items"}, nil); len(got) != 0 {
+		t.Fatalf("the Data Plane sees %d mocks after a failed save, want 0", len(got))
+	}
+	page, err := f.svc.ListMocks(context.Background(), alice, ListRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Mocks) != 0 {
+		t.Fatalf("listing shows %d mocks after a failed save, want 0", len(page.Mocks))
+	}
+
+	f.repo.setFailSave(false)
+	m, err := f.svc.CreateMock(context.Background(), alice, def("team-a", "/items"))
+
+	if err != nil {
+		t.Fatalf("retry once storage works: error = %v, want nil", err)
+	}
+	if f.index.indexed(m.ID()) != m {
+		t.Fatal("the retried mock is not indexed")
+	}
+}
+
 // covers: FR-017
 func TestCreateMock_CancelledContext_NothingSaved(t *testing.T) {
 	f := newFixture(t)

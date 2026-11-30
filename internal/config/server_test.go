@@ -20,7 +20,7 @@ func TestLoadServer_NothingSet_Defaults(t *testing.T) {
 		"unset": nil,
 		"empty": {EnvAdminAddr: "", EnvAdminMaxBodyBytes: "", EnvMaxDelayMs: "", EnvMaxTTLSeconds: "", EnvMaxTemplateBytes: "",
 			EnvMaxCriteria: "", EnvMaxResponseHeaders: "", EnvDeletedRetention: "", EnvMaxRenderedBytes: "",
-			EnvDataAddr: "", EnvNoMatchStatus: ""},
+			EnvDataAddr: "", EnvNoMatchStatus: "", EnvStorage: "", EnvPurgeInterval: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := LoadServer(env(vars))
@@ -36,6 +36,9 @@ func TestLoadServer_NothingSet_Defaults(t *testing.T) {
 
 				MaxRenderedBytes: 1048576,
 				NoMatchStatus:    404,
+				Storage:          StorageEmbedded,
+				DataDir:          "./data",
+				PurgeInterval:    time.Minute,
 			}
 			if got != want {
 				t.Fatalf("LoadServer() = %+v, want %+v", got, want)
@@ -58,6 +61,9 @@ func TestLoadServer_EverythingSet_Applied(t *testing.T) {
 		EnvMaxRenderedBytes:   "200000",
 		EnvDataAddr:           "0.0.0.0:9090",
 		EnvNoMatchStatus:      "501",
+		EnvStorage:            "memory",
+		EnvDataDir:            "/var/lib/mockserver",
+		EnvPurgeInterval:      "5",
 	}))
 	if err != nil {
 		t.Fatalf("LoadServer() error = %v", err)
@@ -71,6 +77,9 @@ func TestLoadServer_EverythingSet_Applied(t *testing.T) {
 
 		MaxRenderedBytes: 200000,
 		NoMatchStatus:    501,
+		Storage:          StorageMemory,
+		DataDir:          "/var/lib/mockserver",
+		PurgeInterval:    5 * time.Second,
 	}
 	if got != want {
 		t.Fatalf("LoadServer() = %+v, want %+v", got, want)
@@ -322,5 +331,94 @@ func TestLoadServer_NoMatchStatusBounds_Accepted(t *testing.T) {
 				t.Fatalf("NoMatchStatus = %d, error = %v", got.NoMatchStatus, err)
 			}
 		})
+	}
+}
+
+// covers: FR-003, FR-004, FR-008
+func TestLoadServer_StorageSettings_DefaultsAndValues(t *testing.T) {
+	tests := map[string]struct {
+		vars     map[string]string
+		storage  Storage
+		dataDir  string
+		interval time.Duration
+	}{
+		"defaults":       {vars: nil, storage: StorageEmbedded, dataDir: "./data", interval: time.Minute},
+		"embedded":       {vars: map[string]string{EnvStorage: "embedded"}, storage: StorageEmbedded, dataDir: "./data", interval: time.Minute},
+		"memory":         {vars: map[string]string{EnvStorage: "memory"}, storage: StorageMemory, dataDir: "./data", interval: time.Minute},
+		"relative dir":   {vars: map[string]string{EnvDataDir: "store/mocks"}, storage: StorageEmbedded, dataDir: "store/mocks", interval: time.Minute},
+		"interval 1":     {vars: map[string]string{EnvPurgeInterval: "1"}, storage: StorageEmbedded, dataDir: "./data", interval: time.Second},
+		"interval 86400": {vars: map[string]string{EnvPurgeInterval: "86400"}, storage: StorageEmbedded, dataDir: "./data", interval: 24 * time.Hour},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := LoadServer(env(tc.vars))
+
+			if err != nil {
+				t.Fatalf("LoadServer() error = %v", err)
+			}
+			if got.Storage != tc.storage || got.DataDir != tc.dataDir || got.PurgeInterval != tc.interval {
+				t.Fatalf("storage = %q, data dir = %q, interval = %v; want %q, %q, %v",
+					got.Storage, got.DataDir, got.PurgeInterval, tc.storage, tc.dataDir, tc.interval)
+			}
+		})
+	}
+}
+
+// covers: FR-004, AC-013
+func TestLoadServer_UnknownStorage_FailsNamingVariableAndAcceptedValues(t *testing.T) {
+	for _, v := range []string{"disk", "Embedded", "MEMORY", " memory", "mongo"} {
+		t.Run(v, func(t *testing.T) {
+			_, err := LoadServer(env(map[string]string{EnvStorage: v}))
+
+			if err == nil {
+				t.Fatal("LoadServer() succeeded")
+			}
+			for _, part := range []string{EnvStorage, `"embedded"`, `"memory"`} {
+				if !strings.Contains(err.Error(), part) {
+					t.Fatalf("error %q does not contain %s", err, part)
+				}
+			}
+		})
+	}
+}
+
+// covers: FR-008, AC-023
+func TestLoadServer_InvalidPurgeInterval_FailsNamingVariable(t *testing.T) {
+	for _, v := range []string{"0", "-1", "abc", "1.5", "9223372036854775807"} {
+		t.Run(v, func(t *testing.T) {
+			_, err := LoadServer(env(map[string]string{EnvPurgeInterval: v}))
+
+			if err == nil || !strings.Contains(err.Error(), EnvPurgeInterval) {
+				t.Fatalf("LoadServer() error = %v, want one naming %s", err, EnvPurgeInterval)
+			}
+		})
+	}
+}
+
+// covers: FR-003
+func TestLoadServer_EmptyDataDir_FailsNamingVariable(t *testing.T) {
+	_, err := LoadServer(env(map[string]string{EnvDataDir: ""}))
+
+	if err == nil || !strings.Contains(err.Error(), EnvDataDir+" must not be empty") {
+		t.Fatalf("LoadServer() error = %v, want one naming %s", err, EnvDataDir)
+	}
+}
+
+// covers: FR-004, FR-008
+func TestLoadServer_StorageProblems_ReportedWithOtherProblems(t *testing.T) {
+	_, err := LoadServer(env(map[string]string{
+		EnvMaxDelayMs:    "0",
+		EnvStorage:       "disk",
+		EnvDataDir:       "",
+		EnvPurgeInterval: "abc",
+	}))
+
+	if err == nil {
+		t.Fatal("LoadServer() succeeded")
+	}
+	msg := err.Error()
+	d, s, dir, p := strings.Index(msg, EnvMaxDelayMs), strings.Index(msg, EnvStorage), strings.Index(msg, EnvDataDir), strings.Index(msg, EnvPurgeInterval)
+	if d < 0 || s < 0 || dir < 0 || p < 0 || !(d < s && s < dir && dir < p) {
+		t.Fatalf("error %q does not list every problem in reading order", msg)
 	}
 }

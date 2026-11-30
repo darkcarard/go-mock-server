@@ -33,6 +33,9 @@ const (
 	CodeMockAmbiguous        = "mock_ambiguous"
 	CodeRequestTooLarge      = "request_too_large"
 	CodeUnsupportedMediaType = "unsupported_media_type"
+	// CodeNotReady answers every request while the stored mocks are
+	// loading (embedded-storage FR-007).
+	CodeNotReady = "not_ready"
 )
 
 // maxEchoedIDBytes caps the requested ID echoed in a 404 mock_id, because
@@ -47,6 +50,7 @@ var (
 	errUnsupportedMediaType = errors.New("unsupported media type")
 	errRouteNotFound        = errors.New("route not found")
 	errMethodNotAllowed     = errors.New("method not allowed")
+	errNotReady             = errors.New("not ready")
 )
 
 // RequestError is a request-shape error with a client-facing detail, such as
@@ -125,6 +129,7 @@ var internalBody = []byte(`{"error":{"code":"internal","message":"internal serve
 //     400, 400, 415, 413.
 //   - unknown route: 404 not_found; known route, wrong method: 405
 //     method_not_allowed with Allow.
+//   - stored mocks still loading: 503 not_ready (embedded-storage FR-007).
 //   - anything else: 500 internal, with no detail. Callers log the cause.
 func WriteError(w http.ResponseWriter, err error) {
 	if errors.Is(err, auth.ErrUnauthenticated) {
@@ -217,6 +222,11 @@ func writeAdminAPIError(w http.ResponseWriter, err error) bool {
 		writeJSON(w, http.StatusMethodNotAllowed, errorDetail{
 			Code:    CodeMethodNotAllowed,
 			Message: "this method is not allowed on this resource",
+		})
+	case errors.Is(err, errNotReady):
+		writeJSON(w, http.StatusServiceUnavailable, errorDetail{
+			Code:    CodeNotReady,
+			Message: "the server is loading its mocks",
 		})
 	case errors.Is(err, errRouteNotFound):
 		writeJSON(w, http.StatusNotFound, errorDetail{Code: CodeNotFound, Message: "no such route"})

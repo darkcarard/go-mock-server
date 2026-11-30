@@ -297,3 +297,92 @@ func TestIndex_DeleteOfUnindexedMock_SnapshotKept(t *testing.T) {
 		t.Fatal("deleting a mock that was never indexed published a new snapshot")
 	}
 }
+
+// covers: FR-008
+func TestIndexRemove_RemovedIDs_NoLongerCandidatesOthersStay(t *testing.T) {
+	gone := newMock(t, 1, "", "GET", "/users/{id}")
+	stays := newMock(t, 2, "", "GET", "/users/me")
+	otherKey := newMock(t, 3, "suite-a", "POST", "/orders")
+	x := New()
+	x.Apply(gone, stays, otherKey)
+
+	x.Remove(gone.ID(), otherKey.ID())
+
+	if got := candidates(x, "default", "GET", "/users/me"); !sameSet(got, []*mock.Mock{stays}) {
+		t.Fatalf("candidates for /users/me = %v, want only /users/me", paths(got))
+	}
+	if got := candidates(x, "default", "GET", "/users/7"); len(got) != 0 {
+		t.Fatalf("candidates for /users/7 = %v, want none", paths(got))
+	}
+	if got := candidates(x, "suite-a", "POST", "/orders"); len(got) != 0 {
+		t.Fatalf("candidates for POST /orders = %v, want none", paths(got))
+	}
+	// A removed mock can be indexed again, as after a restore.
+	x.Apply(gone)
+	if got := candidates(x, "default", "GET", "/users/7"); !sameSet(got, []*mock.Mock{gone}) {
+		t.Fatalf("after re-applying, candidates = %v, want /users/{id}", paths(got))
+	}
+}
+
+// covers: FR-008
+func TestIndexRemove_UnknownOrNoIDs_SnapshotKept(t *testing.T) {
+	x := New()
+	x.Apply(newMock(t, 1, "", "GET", "/a"))
+	before := x.current.Load()
+
+	x.Remove()
+	x.Remove(newMock(t, 2, "", "GET", "/b").ID())
+
+	if x.current.Load() != before {
+		t.Fatal("removing nothing indexed published a new snapshot")
+	}
+}
+
+// covers: FR-008
+func TestIndexRemove_PublishedSnapshot_Unchanged(t *testing.T) {
+	a := newMock(t, 1, "", "GET", "/a")
+	x := New()
+	x.Apply(a)
+	before := x.current.Load()
+
+	x.Remove(a.ID())
+
+	root := before.tries[key{ns: "default", method: "GET"}]
+	if got := root.collect([]string{"a"}, nil); !sameSet(got, []*mock.Mock{a}) {
+		t.Fatalf("the old snapshot changed: %v", paths(got))
+	}
+}
+
+// covers: FR-008
+func TestIndexRemove_ConcurrentReaders_SeeAllOrNoneOfOneCall(t *testing.T) {
+	const total, batch, rounds = 100, 50, 200
+	ms := make([]*mock.Mock, total)
+	for i := range ms {
+		ms[i] = newMock(t, i+1, "", "GET", "/a/{p}")
+	}
+	ids := make([]mock.ID, batch)
+	for i := range ids {
+		ids[i] = ms[i].ID()
+	}
+	x := New()
+	x.Apply(ms...)
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for range rounds {
+			x.Remove(ids...)
+			x.Apply(ms[:batch]...)
+		}
+	})
+	for range 4 {
+		wg.Go(func() {
+			for range rounds {
+				if n := len(candidates(x, "default", "GET", "/a/1")); n != total && n != total-batch {
+					t.Errorf("a reader saw %d candidates, want %d or %d", n, total, total-batch)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+}

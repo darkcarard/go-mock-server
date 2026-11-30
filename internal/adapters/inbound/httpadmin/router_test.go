@@ -2,21 +2,25 @@ package httpadmin
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/darkcarard/go-mock-server/internal/adapters/outbound/storage/memory"
 	"github.com/darkcarard/go-mock-server/internal/application/admin"
 	"github.com/darkcarard/go-mock-server/internal/domain/auth"
+	"github.com/darkcarard/go-mock-server/internal/domain/mock"
 )
 
 // API keys of the handler tests: alice is an admin, bob and carol editors.
@@ -261,5 +265,177 @@ func TestNewHandler_WiringErrors_PanicAtConstruction(t *testing.T) {
 			}()
 			build()
 		})
+	}
+}
+
+// spyService is a MockService that counts every call and returns empty
+// results.
+type spyService struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (s *spyService) called() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls++
+}
+
+func (s *spyService) count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.calls
+}
+
+func (s *spyService) CreateMock(context.Context, auth.Identity, mock.Definition) (*mock.Mock, error) {
+	s.called()
+	return nil, errors.New("spy")
+}
+
+func (s *spyService) GetMock(context.Context, auth.Identity, string) (*mock.Mock, error) {
+	s.called()
+	return nil, errors.New("spy")
+}
+
+func (s *spyService) UpdateMock(context.Context, auth.Identity, string, mock.Definition) (*mock.Mock, error) {
+	s.called()
+	return nil, errors.New("spy")
+}
+
+func (s *spyService) DeleteMock(context.Context, auth.Identity, string) error {
+	s.called()
+	return errors.New("spy")
+}
+
+func (s *spyService) SetLocked(context.Context, auth.Identity, string, bool) (*mock.Mock, error) {
+	s.called()
+	return nil, errors.New("spy")
+}
+
+func (s *spyService) RestoreMock(context.Context, auth.Identity, string) (*mock.Mock, error) {
+	s.called()
+	return nil, errors.New("spy")
+}
+
+func (s *spyService) ListMocks(context.Context, auth.Identity, admin.ListRequest) (admin.Page, error) {
+	s.called()
+	return admin.Page{Mocks: []*mock.Mock{}}, nil
+}
+
+func (s *spyService) BulkDelete(context.Context, auth.Identity, string, *string) (admin.BulkResult, error) {
+	s.called()
+	return admin.BulkResult{}, errors.New("spy")
+}
+
+// spyAuth accepts aliceKey as an admin and counts every call.
+type spyAuth struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (a *spyAuth) Authenticate(token string) (auth.Identity, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.calls++
+	return auth.Identity{ID: "alice", Role: auth.RoleAdmin}, token == aliceKey
+}
+
+func (a *spyAuth) count() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.calls
+}
+
+// covers: FR-007, AC-019
+func TestRouter_NotLoaded_EveryRequest503BeforeAuthentication(t *testing.T) {
+	svc, authn := &spyService{}, &spyAuth{}
+	logs := &bytes.Buffer{}
+	h := NewHandler(svc, authn, Options{
+		MaxBodyBytes: apiBodyLimit,
+		Logger:       slog.New(slog.NewJSONHandler(logs, nil)),
+		Loaded:       func() bool { return false },
+	})
+	id := "00000000-0000-4000-8000-000000000001"
+	requests := []struct{ method, path, body string }{
+		{http.MethodPost, pathMocks, `{"method":"GET","path":"/x","status_code":200}`},
+		{http.MethodGet, pathMocks, ""},
+		{http.MethodDelete, pathMocks + "?namespace=default", ""},
+		{http.MethodGet, pathMocks + "/" + id, ""},
+		{http.MethodPut, pathMocks + "/" + id, `{"method":"GET","path":"/x","status_code":200}`},
+		{http.MethodDelete, pathMocks + "/" + id, ""},
+		{http.MethodPost, pathMocks + "/" + id + "/lock", ""},
+		{http.MethodPost, pathMocks + "/" + id + "/unlock", ""},
+		{http.MethodPost, pathMocks + "/" + id + "/restore", ""},
+		{http.MethodGet, "/no/such/route", ""},
+		{http.MethodPatch, pathMocks, ""},
+	}
+	for _, key := range []string{aliceKey, "wrong-key", ""} {
+		for _, rq := range requests {
+			req := httptest.NewRequest(rq.method, rq.path, strings.NewReader(rq.body))
+			req.Header.Set("Content-Type", "application/json")
+			if key != "" {
+				req.Header.Set("Authorization", "Bearer "+key)
+			}
+			rec := httptest.NewRecorder()
+
+			h.ServeHTTP(rec, req)
+
+			got := assertAPIError(t, rec, http.StatusServiceUnavailable, CodeNotReady)
+			if got.Message != "the server is loading its mocks" {
+				t.Fatalf("%s %s: message = %q", rq.method, rq.path, got.Message)
+			}
+			if rec.Header().Get("WWW-Authenticate") != "" {
+				t.Fatalf("%s %s: a 503 carries WWW-Authenticate", rq.method, rq.path)
+			}
+			for _, kv := range securityHeaderValues {
+				if rec.Header().Get(kv[0]) != kv[1] {
+					t.Fatalf("%s %s: header %s = %q, want %q", rq.method, rq.path, kv[0], rec.Header().Get(kv[0]), kv[1])
+				}
+			}
+		}
+	}
+
+	if n := authn.count(); n != 0 {
+		t.Fatalf("Authenticate called %d times while loading, want 0", n)
+	}
+	if n := svc.count(); n != 0 {
+		t.Fatalf("service called %d times while loading, want 0", n)
+	}
+	if strings.Contains(logs.String(), aliceKey) || strings.Contains(logs.String(), "wrong-key") {
+		t.Fatal("the access log contains a key")
+	}
+	if n := strings.Count(logs.String(), "\n"); n != 3*len(requests) {
+		t.Fatalf("%d access log records, want one per request (%d)", n, 3*len(requests))
+	}
+	for line := range strings.Lines(logs.String()) {
+		rec := object(t, []byte(line))
+		if str(t, rec["identity"]) != "" || string(rec["status"]) != "503" {
+			t.Fatalf("access log record %s, want status 503 and no identity", line)
+		}
+	}
+}
+
+// covers: FR-007
+func TestRouter_NotLoaded_ServesOnceLoadedOrWithoutGate(t *testing.T) {
+	var loaded atomic.Bool
+	gated := NewHandler(&spyService{}, &spyAuth{}, Options{MaxBodyBytes: apiBodyLimit, Loaded: loaded.Load})
+	ungated := NewHandler(&spyService{}, &spyAuth{}, Options{MaxBodyBytes: apiBodyLimit})
+	list := func(h http.Handler, key string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, pathMocks, nil)
+		req.Header.Set("Authorization", "Bearer "+key)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	assertAPIError(t, list(gated, aliceKey), http.StatusServiceUnavailable, CodeNotReady)
+	loaded.Store(true)
+
+	if rec := list(gated, aliceKey); rec.Code != http.StatusOK {
+		t.Fatalf("list once loaded = %d %s, want 200", rec.Code, rec.Body)
+	}
+	assertAPIError(t, list(gated, "wrong-key"), http.StatusUnauthorized, CodeUnauthenticated)
+	if rec := list(ungated, aliceKey); rec.Code != http.StatusOK {
+		t.Fatalf("list without a gate = %d %s, want 200", rec.Code, rec.Body)
 	}
 }

@@ -61,12 +61,22 @@ func (r *seqReader) Read(p []byte) (int, error) {
 // errSaveFailed is what fakeRepo.Save returns when told to fail.
 var errSaveFailed = errors.New("fake repository: save failed")
 
+// errPurgeFailed is what fakeRepo.Purge returns when told to fail.
+var errPurgeFailed = errors.New("fake repository: purge failed")
+
+// errBadLimit is what fakeRepo.Purge returns for a limit that is not
+// positive, as the port contract requires.
+var errBadLimit = errors.New("fake repository: purge limit must be positive")
+
 // fakeRepo is an in-memory ports.MockRepository that mirrors the port
 // contract: any-state Get and FindByShape, List visibility through
 // IsActive/IsRestorable, ordering by ports.Position.Less, and all-or-nothing
-// Save. Set failSave to make Save fail without changing anything, and
+// Save and Purge. Set failSave to make Save fail without changing anything,
+// failPurgeAfter to make Purge fail from that call on (0 never fails), and
 // onFindByShape to run code (for example, cancel a context) right after a
-// successful FindByShape, in the middle of a use case. saveCalls counts every call to Save, even failed ones.
+// successful FindByShape, in the middle of a use case. saveCalls counts
+// every call to Save, even failed ones; purgeLimits records the limit of
+// every Purge call.
 type fakeRepo struct {
 	mu            sync.Mutex
 	mocks         map[mock.ID]*mock.Mock
@@ -74,6 +84,9 @@ type fakeRepo struct {
 	saves         int
 	saveCalls     int
 	onFindByShape func()
+
+	failPurgeAfter int
+	purgeLimits    []int
 }
 
 var _ ports.MockRepository = (*fakeRepo)(nil)
@@ -147,16 +160,7 @@ func (r *fakeRepo) List(ctx context.Context, q ports.ListQuery) ([]*mock.Mock, e
 			out = append(out, m)
 		}
 	}
-	slices.SortFunc(out, func(a, b *mock.Mock) int {
-		pa, pb := positionOf(a), positionOf(b)
-		switch {
-		case pa.Less(pb):
-			return -1
-		case pb.Less(pa):
-			return 1
-		}
-		return 0
-	})
+	slices.SortFunc(out, comparePositions)
 	if q.Limit > 0 && len(out) > q.Limit {
 		out = out[:q.Limit]
 	}
@@ -182,8 +186,57 @@ func (r *fakeRepo) Save(ctx context.Context, ms ...*mock.Mock) error {
 	return nil
 }
 
+func (r *fakeRepo) Purge(ctx context.Context, now time.Time, limit int) ([]*mock.Mock, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.purgeLimits = append(r.purgeLimits, limit)
+	if limit <= 0 {
+		return nil, errBadLimit
+	}
+	if r.failPurgeAfter > 0 && len(r.purgeLimits) >= r.failPurgeAfter {
+		return nil, errPurgeFailed
+	}
+	var out []*mock.Mock
+	for _, m := range r.mocks {
+		if m.Purgeable(now) {
+			out = append(out, m)
+		}
+	}
+	slices.SortFunc(out, comparePositions)
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	for _, m := range out {
+		delete(r.mocks, m.ID())
+	}
+	return out, nil
+}
+
+// purgeCalls returns the limit of every Purge call so far.
+func (r *fakeRepo) purgeCalls() []int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.purgeLimits)
+}
+
 func positionOf(m *mock.Mock) ports.Position {
 	return ports.Position{CreatedAt: m.CreatedAt(), ID: m.ID()}
+}
+
+// comparePositions orders mocks by ports.Position.Less, the listing order
+// that List and Purge share.
+func comparePositions(a, b *mock.Mock) int {
+	pa, pb := positionOf(a), positionOf(b)
+	switch {
+	case pa.Less(pb):
+		return -1
+	case pb.Less(pa):
+		return 1
+	}
+	return 0
 }
 
 func matches(m *mock.Mock, q ports.ListQuery) bool {
@@ -208,7 +261,7 @@ func matches(m *mock.Mock, q ports.ListQuery) bool {
 }
 
 // fakeIndex is a ports.MockIndex that keeps the indexed mocks by ID and
-// records every Apply call. When repo is set, each Apply also checks that
+// records every Apply and Remove call. When repo is set, each Apply also checks that
 // the repository already holds the very mocks being applied, so a test
 // fails if the index ever runs ahead of storage.
 type fakeIndex struct {
@@ -216,6 +269,7 @@ type fakeIndex struct {
 	repo    *fakeRepo
 	mocks   map[mock.ID]*mock.Mock
 	applies [][]*mock.Mock
+	removes [][]mock.ID
 	ahead   []mock.ID // mocks applied before the repository held them
 }
 
@@ -244,6 +298,22 @@ func (x *fakeIndex) Apply(ms ...*mock.Mock) {
 			x.mocks[m.ID()] = m
 		}
 	}
+}
+
+func (x *fakeIndex) Remove(ids ...mock.ID) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.removes = append(x.removes, slices.Clone(ids))
+	for _, id := range ids {
+		delete(x.mocks, id)
+	}
+}
+
+// removeCalls returns the IDs of every Remove call so far.
+func (x *fakeIndex) removeCalls() [][]mock.ID {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return slices.Clone(x.removes)
 }
 
 func (x *fakeIndex) Candidates(ns mock.Namespace, method mock.Method, _ []string, dst []*mock.Mock) []*mock.Mock {

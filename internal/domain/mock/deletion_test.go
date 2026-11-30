@@ -107,3 +107,31 @@ func TestMock_IsRestorable_RetentionAndOwnExpiry_Table(t *testing.T) {
 		})
 	}
 }
+
+// covers: FR-008
+func TestMock_Purgeable_States_OnlyExpiredOrRetentionEnded(t *testing.T) {
+	withTTL := validDefinition()
+	withTTL.TTLSeconds = i64(3600) // created at 10:00, expires at 11:00
+	day := 24 * time.Hour
+	tests := []struct {
+		name string
+		mock *Mock
+		now  time.Time
+		want bool
+	}{
+		{"active, no TTL", mustNew(t, validDefinition(), at(10, 0, 0)), at(23, 0, 0), false},
+		{"active before expiry", mustNew(t, withTTL, at(10, 0, 0)), at(10, 59, 59), false},
+		{"expired at expiry", mustNew(t, withTTL, at(10, 0, 0)), at(11, 0, 0), true},
+		{"deleted within retention", mustNew(t, validDefinition(), at(10, 0, 0)).MarkDeleted("bob", at(10, 0, 0), time.Hour), at(10, 59, 59), false},
+		{"deleted at purge_at", mustNew(t, validDefinition(), at(10, 0, 0)).MarkDeleted("bob", at(10, 0, 0), time.Hour), at(11, 0, 0), true},
+		{"deleted and expired within retention", mustNew(t, withTTL, at(10, 0, 0)).MarkDeleted("bob", at(10, 30, 0), day), at(11, 0, 0), true},
+		{"restored after deletion", mustNew(t, validDefinition(), at(10, 0, 0)).MarkDeleted("bob", at(10, 0, 0), time.Hour).Restored(), at(12, 0, 0), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.mock.Purgeable(tt.now); got != tt.want {
+				t.Fatalf("Purgeable(%v) = %v, want %v", tt.now.Format(time.TimeOnly), got, tt.want)
+			}
+		})
+	}
+}

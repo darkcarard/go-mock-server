@@ -46,6 +46,14 @@ func (f *fakeIndex) Apply(ms ...*mock.Mock) {
 	}
 }
 
+func (f *fakeIndex) Remove(ids ...mock.ID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, id := range ids {
+		delete(f.mocks, id)
+	}
+}
+
 func (f *fakeIndex) Candidates(ns mock.Namespace, method mock.Method, _ []string, dst []*mock.Mock) []*mock.Mock {
 	f.mu.Lock()
 	defer f.mu.Unlock()
