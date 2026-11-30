@@ -44,12 +44,13 @@ func (w *lockedBuffer) String() string {
 	return w.b.String()
 }
 
-// runFails runs with vars and an already-cancelled context, expecting exit
-// code 1, and returns stderr.
+// runFails runs with vars, expecting exit code 1, and returns stderr. Its
+// context ends after 5 seconds, so a run that serves by mistake returns 0
+// instead of hanging.
 func runFails(t *testing.T, vars map[string]string) string {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	var stderr lockedBuffer
 	if code := run(ctx, envOf(vars), noFiles, &stderr); code != 1 {
 		t.Fatalf("run() = %d, want 1; stderr %s", code, stderr.String())
@@ -57,7 +58,7 @@ func runFails(t *testing.T, vars map[string]string) string {
 	return stderr.String()
 }
 
-// covers: FR-001, AC-003
+// covers: admin-api/FR-001, admin-api/AC-003
 func TestRun_InvalidKeys_Exit1WithCauseAndNoKeyValue(t *testing.T) {
 	leaked := "short-secret-key"
 	for name, vars := range map[string]map[string]string{
@@ -80,7 +81,7 @@ func TestRun_InvalidKeys_Exit1WithCauseAndNoKeyValue(t *testing.T) {
 	}
 }
 
-// covers: FR-002, AC-007, AC-008
+// covers: admin-api/FR-002, admin-api/AC-007, admin-api/AC-008
 func TestRun_InvalidLimits_Exit1NamingSettings(t *testing.T) {
 	tests := map[string]struct {
 		vars  map[string]string
@@ -110,7 +111,7 @@ func TestRun_InvalidLimits_Exit1NamingSettings(t *testing.T) {
 	}
 }
 
-// covers: FR-001, AC-004
+// covers: admin-api/FR-001, admin-api/AC-004
 func TestRun_AddressInUse_Exit1NamingAddress(t *testing.T) {
 	busy, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -126,68 +127,104 @@ func TestRun_AddressInUse_Exit1NamingAddress(t *testing.T) {
 	}
 }
 
-// startRun runs runWith in the background with a valid configuration on a
-// free loopback port and returns the bound address, a stderr copy and the
-// exit code channel.
-func startRun(t *testing.T, ctx context.Context, budget time.Duration) (string, *lockedBuffer, <-chan int) {
+// running is a run started by startRun.
+type running struct {
+	adminAddr string
+	dataAddr  string
+	logs      *lockedBuffer
+	done      <-chan int
+}
+
+// startRun runs runWith in the background with a valid configuration on
+// free loopback ports and returns once both listening addresses are logged.
+func startRun(t *testing.T, ctx context.Context, opts runOptions) running {
 	t.Helper()
 	pr, pw := io.Pipe()
 	logs := &lockedBuffer{}
 	done := make(chan int, 1)
 	go func() {
-		done <- runWith(ctx, envOf(map[string]string{"MOCKSERVER_ADMIN_KEYS": validKeys, "MOCKSERVER_ADMIN_ADDR": "127.0.0.1:0"}), noFiles, pw, budget)
+		done <- runWith(ctx, envOf(map[string]string{
+			"MOCKSERVER_ADMIN_KEYS": validKeys,
+			"MOCKSERVER_ADMIN_ADDR": "127.0.0.1:0",
+			"MOCKSERVER_DATA_ADDR":  "127.0.0.1:0",
+		}), noFiles, pw, opts)
 		pw.Close()
 	}()
 	lines := bufio.NewScanner(pr)
-	addr := ""
-	for addr == "" && lines.Scan() {
+	r := running{logs: logs, done: done}
+	for (r.adminAddr == "" || r.dataAddr == "") && lines.Scan() {
 		_, _ = logs.Write(append(lines.Bytes(), '\n'))
 		var rec struct {
 			Msg  string `json:"msg"`
 			Addr string `json:"addr"`
 		}
-		if json.Unmarshal(lines.Bytes(), &rec) == nil && rec.Msg == "admin API listening" {
-			addr = rec.Addr
+		if json.Unmarshal(lines.Bytes(), &rec) != nil {
+			continue
+		}
+		switch rec.Msg {
+		case "admin API listening":
+			r.adminAddr = rec.Addr
+		case "data plane listening":
+			r.dataAddr = rec.Addr
 		}
 	}
-	if addr == "" {
-		t.Fatal("run() never logged the listening address")
+	if r.adminAddr == "" || r.dataAddr == "" {
+		t.Fatalf("run() never logged both listening addresses: %s", logs)
 	}
 	go func() { _, _ = io.Copy(logs, pr) }() // keep draining the logs
-	return addr, logs, done
+	return r
 }
 
-// covers: FR-001, FR-003
-func TestRun_ValidConfig_ServesUntilCancelledThenExit0(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	addr, _, done := startRun(t, ctx, shutdownTimeout)
+var testClient = &http.Client{Timeout: 5 * time.Second}
 
-	req, _ := http.NewRequest(http.MethodGet, "http://"+addr+"/admin/v1/mocks", nil)
-	req.Header.Set("Authorization", "Bearer "+runKey)
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Do(req)
+// call sends method url with body (if any) as bob and returns the status
+// and body.
+func call(t *testing.T, method, url, body string) (int, string) {
+	t.Helper()
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	req, err := http.NewRequest(method, url, rd)
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || string(body) != `{"mocks":[]}` {
-		t.Fatalf("GET /admin/v1/mocks = %d %s, want 200 {\"mocks\":[]}", resp.StatusCode, body)
+	req.Header.Set("Authorization", "Bearer "+runKey)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := testClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
+// covers: admin-api/FR-001, admin-api/FR-003
+func TestRun_ValidConfig_ServesUntilCancelledThenExit0(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := startRun(t, ctx, runOptions{budget: shutdownTimeout})
+
+	if status, body := call(t, http.MethodGet, "http://"+r.adminAddr+"/admin/v1/mocks", ""); status != http.StatusOK || body != `{"mocks":[]}` {
+		t.Fatalf("GET /admin/v1/mocks = %d %s, want 200 {\"mocks\":[]}", status, body)
 	}
 
 	cancel()
 
-	if code := <-done; code != 0 {
+	if code := <-r.done; code != 0 {
 		t.Fatalf("run() = %d after shutdown, want 0", code)
 	}
 }
 
-// covers: FR-003
+// covers: admin-api/FR-003
 func TestRun_InFlightOutlivesShutdownBudget_WarnsAndExits0(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	addr, logs, done := startRun(t, ctx, 50*time.Millisecond)
+	r := startRun(t, ctx, runOptions{budget: 50 * time.Millisecond})
+	addr, logs, done := r.adminAddr, r.logs, r.done
 
 	// A create whose body never arrives keeps its handler running. Asking for
 	// 100-continue proves the handler is reading the body before shutdown.
@@ -216,7 +253,7 @@ func TestRun_InFlightOutlivesShutdownBudget_WarnsAndExits0(t *testing.T) {
 	}
 }
 
-// covers: FR-001
+// covers: admin-api/FR-001
 func TestRun_StartupFailure_LoggedAsJSONError(t *testing.T) {
 	out := runFails(t, map[string]string{"MOCKSERVER_ADMIN_KEYS": validKeys, "MOCKSERVER_MAX_DELAY_MS": "0"})
 	for line := range strings.Lines(out) {
@@ -230,5 +267,159 @@ func TestRun_StartupFailure_LoggedAsJSONError(t *testing.T) {
 		if rec.Level != "ERROR" || !strings.Contains(rec.Error, "MOCKSERVER_MAX_DELAY_MS") {
 			t.Errorf("record %+v, want an ERROR naming MOCKSERVER_MAX_DELAY_MS", rec)
 		}
+	}
+}
+
+// covers: FR-001, FR-011, FR-013
+func TestRun_BothListeners_MockRegisteredThenServedAndReady(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := startRun(t, ctx, runOptions{budget: shutdownTimeout})
+
+	if r.adminAddr == r.dataAddr {
+		t.Fatalf("both listeners on %s", r.adminAddr)
+	}
+	if status, body := call(t, http.MethodGet, "http://"+r.dataAddr+"/_mockserver/readyz", ""); status != http.StatusOK || body != `{"status":"ready"}` {
+		t.Fatalf("readyz = %d %s, want 200 ready", status, body)
+	}
+	if status, body := call(t, http.MethodPost, "http://"+r.adminAddr+"/admin/v1/mocks",
+		`{"method":"GET","path":"/hello/{name}","response":{"status_code":200,"body":{"hi":"{{path.name}}"}}}`); status != http.StatusCreated {
+		t.Fatalf("create = %d %s, want 201", status, body)
+	}
+	if status, body := call(t, http.MethodGet, "http://"+r.dataAddr+"/hello/ana", ""); status != http.StatusOK || body != `{"hi":"ana"}` {
+		t.Fatalf("GET /hello/ana = %d %s, want 200 {\"hi\":\"ana\"}", status, body)
+	}
+	if status, _ := call(t, http.MethodGet, "http://"+r.dataAddr+"/admin/v1/mocks", ""); status != http.StatusNotFound {
+		t.Fatalf("Admin path on the Data Plane = %d, want the 404 no-match response", status)
+	}
+
+	cancel()
+
+	if code := <-r.done; code != 0 {
+		t.Fatalf("run() = %d, want 0", code)
+	}
+	for _, msg := range []string{"admin API stopped", "data plane stopped"} {
+		if !strings.Contains(r.logs.String(), msg) {
+			t.Errorf("logs do not contain %q: %s", msg, r.logs)
+		}
+	}
+}
+
+// covers: AC-050
+func TestRun_Signal_ReadinessClearedBeforeShutdown(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	readyAtShutdown := make(chan bool, 1)
+	r := startRun(t, ctx, runOptions{budget: shutdownTimeout, onShutdown: func(ready bool) { readyAtShutdown <- ready }})
+
+	cancel()
+
+	if ready := <-readyAtShutdown; ready {
+		t.Fatal("readiness still true once the shutdown began, want false")
+	}
+	if code := <-r.done; code != 0 {
+		t.Fatalf("run() = %d, want 0", code)
+	}
+}
+
+// The connection is closed at the end of the budget either way, so this
+// end-to-end check cannot tell whether the delay was cancelled before
+// Close; TestServe_HandlerWaitingOnContext_CancelledAtEndOfBudget pins
+// that part of AC-006.
+//
+// covers: FR-002
+func TestRun_DelayedRequestDuringShutdown_CancelledAndExit0(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := startRun(t, ctx, runOptions{budget: 50 * time.Millisecond})
+	if status, body := call(t, http.MethodPost, "http://"+r.adminAddr+"/admin/v1/mocks",
+		`{"method":"GET","path":"/slow","delay_ms":30000,"response":{"status_code":200,"body":{}}}`); status != http.StatusCreated {
+		t.Fatalf("create = %d %s, want 201", status, body)
+	}
+	// The delayed request goes over its own connection. Serve accepts
+	// connections in order, so once a later request has been answered, this
+	// one is in flight.
+	conn, err := net.Dial("tcp", r.dataAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := io.WriteString(conn, "GET /slow HTTP/1.1\r\nHost: test\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := call(t, http.MethodGet, "http://"+r.dataAddr+"/_mockserver/healthz", ""); status != http.StatusOK {
+		t.Fatalf("healthz = %d, want 200", status)
+	}
+
+	cancel()
+
+	select {
+	case code := <-r.done:
+		if code != 0 {
+			t.Fatalf("run() = %d, want 0", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("run() waited for the 30-second delay")
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if got, _ := io.ReadAll(conn); len(got) != 0 {
+		t.Fatalf("the delayed request got %q, want its connection closed without a response", got)
+	}
+}
+
+// covers: AC-003
+func TestRun_DataAddressInUse_Exit1NamingSettingAndAdminReleased(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminAddr := free.Addr().String()
+	free.Close()
+
+	out := runFails(t, map[string]string{
+		"MOCKSERVER_ADMIN_KEYS": validKeys,
+		"MOCKSERVER_ADMIN_ADDR": adminAddr,
+		"MOCKSERVER_DATA_ADDR":  busy.Addr().String(),
+	})
+
+	if !strings.Contains(out, "MOCKSERVER_DATA_ADDR") || !strings.Contains(out, busy.Addr().String()) {
+		t.Fatalf("stderr %q does not name MOCKSERVER_DATA_ADDR and %s", out, busy.Addr())
+	}
+	if strings.Contains(out, "listening\"") {
+		t.Errorf("stderr %q logs a listener as ready", out)
+	}
+	again, err := net.Listen("tcp", adminAddr)
+	if err != nil {
+		t.Fatalf("the Admin address %s is still bound after the failure: %v", adminAddr, err)
+	}
+	again.Close()
+}
+
+// covers: AC-003
+func TestRun_DataAddressEqualsAdmin_Exit1NamingSetting(t *testing.T) {
+	out := runFails(t, map[string]string{
+		"MOCKSERVER_ADMIN_KEYS": validKeys,
+		"MOCKSERVER_ADMIN_ADDR": "127.0.0.1:18080",
+		"MOCKSERVER_DATA_ADDR":  "127.0.0.1:18080",
+	})
+	if !strings.Contains(out, "MOCKSERVER_DATA_ADDR") {
+		t.Fatalf("stderr %q does not name MOCKSERVER_DATA_ADDR", out)
+	}
+}
+
+// covers: AC-032
+func TestRun_InvalidNoMatchStatus_Exit1NamingSetting(t *testing.T) {
+	for _, v := range []string{"200", "600", "abc"} {
+		t.Run(v, func(t *testing.T) {
+			out := runFails(t, map[string]string{"MOCKSERVER_ADMIN_KEYS": validKeys, "MOCKSERVER_NO_MATCH_STATUS": v})
+			if !strings.Contains(out, "MOCKSERVER_NO_MATCH_STATUS") {
+				t.Fatalf("stderr %q does not name MOCKSERVER_NO_MATCH_STATUS", out)
+			}
+		})
 	}
 }
