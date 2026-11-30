@@ -90,3 +90,52 @@
 | 84 | 2026-11-30T20:52:03Z | user:1944688+darkcarard@users.noreply.github.com | plan-drafting | spec.approve | completed (#83) | technical, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009 | technical.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
 | 85 | 2026-11-30T20:52:35Z | user:1944688+darkcarard@users.noreply.github.com | plan-drafting | plan.approve | started | plan |  |
 | 86 | 2026-11-30T20:52:35Z | user:1944688+darkcarard@users.noreply.github.com | implementing | plan.approve | completed (#85) | plan | plan.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
+| 87 | 2026-11-30T20:53:16Z | agent:claude-code | implementing | group.start | info | G5 | Loading gate |
+| 88 | 2026-11-30T20:53:16Z | agent:claude-code | implementing | task.start | info | T5.1 |  |
+| 89 | 2026-11-30T20:54:02Z | agent:claude-code | implementing | task.verify | started | T5.1 |  |
+| 90 | 2026-11-30T20:54:02Z | agent:claude-code | implementing | task.verify | completed (#89) | T5.1, FR-007, AC-018, AC-019 | checkpoint 503024c073; undeclared files: specs/embedded-storage/plan.md, specs/embedded-storage/technical.md |
+| 91 | 2026-11-30T20:54:02Z | agent:claude-code | implementing | task.start | info | T5.2 |  |
+| 92 | 2026-11-30T20:55:00Z | agent:claude-code | implementing | task.verify | started | T5.2 |  |
+| 93 | 2026-11-30T20:55:00Z | agent:claude-code | implementing | task.verify | completed (#92) | T5.2, FR-007, AC-019 | checkpoint ef9e90933b |
+| 94 | 2026-11-30T20:55:00Z | agent:claude-code | implementing | group.verify | started | G5 |  |
+| 95 | 2026-11-30T20:55:02Z | agent:claude-code | implementing | group.verify | completed (#94) | G5, FR-007, AC-018, AC-019 | passed |
+| 96 | 2026-11-30T20:55:02Z | agent:claude-code | implementing | group.committed | info | G5, T5.1, T5.2 | 4f08533e3e feat(embedded-storage): G5 Loading gate |
+| 97 | 2026-11-30T20:58:22Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.approved | info | G5 | 4f08533e3e approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
+| 98 | 2026-11-30T20:58:41Z | agent:claude-code | implementing | group.start | info | G6 | Storage configuration |
+| 99 | 2026-11-30T20:58:41Z | agent:claude-code | implementing | task.start | info | T6.1 |  |
+| 100 | 2026-11-30T20:59:39Z | agent:claude-code | implementing | task.verify | started | T6.1 |  |
+| 101 | 2026-11-30T20:59:39Z | agent:claude-code | implementing | task.verify | completed (#100) | T6.1, FR-003, FR-004, FR-008, AC-013, AC-023 | checkpoint cf310b9ba5; undeclared files: .sdd/features/embedded-storage/reviews/G5.md |
+| 102 | 2026-11-30T20:59:39Z | agent:claude-code | implementing | group.verify | started | G6 |  |
+| 103 | 2026-11-30T20:59:41Z | agent:claude-code | implementing | group.verify | completed (#102) | G6, FR-003, FR-004, FR-008, AC-013, AC-023 | passed |
+| 104 | 2026-11-30T20:59:41Z | agent:claude-code | implementing | group.committed | info | G6, T6.1 | e94375bc53 feat(embedded-storage): G6 Storage configuration |
+| 105 | 2026-11-30T21:01:37Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.revise | info | G6 | config/server.go: update the LoadServer and maxQuotedValue comments now that the storage error quotes its value too, and document that an empty MOCKSERVER_STORAGE takes the default while an empty MOCKSERVER_DATA_DIR is an error. |
+| 106 | 2026-11-30T21:01:51Z | agent:claude-code | implementing | group.verify | started | G6 |  |
+| 107 | 2026-11-30T21:01:53Z | agent:claude-code | implementing | group.verify | completed (#106) | G6, FR-003, FR-004, FR-008, AC-013, AC-023 | passed |
+| 108 | 2026-11-30T21:01:53Z | agent:claude-code | implementing | group.committed | info | G6, T6.1 | 1bd5abb893 feat(embedded-storage): G6 Storage configuration |
+| 109 | 2026-11-30T21:02:04Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.approved | info | G6 | 1bd5abb893 approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
+| 110 | 2026-11-30T21:02:11Z | agent:claude-code | implementing | group.start | info | G7 | Entrypoint and end-to-end checks |
+| 111 | 2026-11-30T21:02:11Z | agent:claude-code | implementing | task.start | info | T7.1 |  |
+| 112 | 2026-11-30T21:04:36Z | agent:claude-code | implementing | task.verify | started | T7.1 |  |
+| 113 | 2026-11-30T21:04:36Z | agent:claude-code | implementing | task.verify | completed (#112) | T7.1, FR-003, FR-004, FR-006, FR-007, FR-009, AC-011, AC-018, AC-020, AC-025, NFR-002 | checkpoint 96a60dab32 |
+| 114 | 2026-11-30T21:04:36Z | agent:claude-code | implementing | task.start | info | T7.2 |  |
+| 115 | 2026-11-30T21:05:23Z | agent:claude-code | implementing | task.verify | started | T7.2 |  |
+| 116 | 2026-11-30T21:05:24Z | agent:claude-code | implementing | task.verify | completed (#115) | T7.2, FR-008, AC-021, AC-024 | checkpoint cb1bfbbb25 |
+| 117 | 2026-11-30T21:05:24Z | agent:claude-code | implementing | task.start | info | T7.3 |  |
+| 118 | 2026-11-30T21:08:05Z | agent:claude-code | implementing | task.verify | started | T7.3 |  |
+| 119 | 2026-11-30T21:08:05Z | agent:claude-code | implementing | task.verify | completed (#118) | T7.3, FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-008, AC-001, AC-002, AC-006, AC-007, AC-008, AC-010, AC-011, AC-012, AC-014, AC-015, AC-016, AC-020, AC-021 | checkpoint a0a2f2c3a2 |
+| 120 | 2026-11-30T21:08:05Z | agent:claude-code | implementing | task.start | info | T7.4 |  |
+| 121 | 2026-11-30T21:09:54Z | agent:claude-code | implementing | task.verify | started | T7.4 |  |
+| 122 | 2026-11-30T21:09:55Z | agent:claude-code | implementing | task.verify | completed (#121) | T7.4, NFR-001, NFR-002, NFR-003, NFR-004 | checkpoint fe128009a8 |
+| 123 | 2026-11-30T21:09:55Z | agent:claude-code | implementing | group.verify | started | G7 |  |
+| 124 | 2026-11-30T21:09:57Z | agent:claude-code | implementing | group.verify | completed (#123) | G7, FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-009, NFR-001, NFR-002, NFR-003, NFR-004, AC-001, AC-002, AC-006, AC-007, AC-008, AC-010, AC-011, AC-012, AC-014, AC-015, AC-016, AC-018, AC-020, AC-021, AC-024, AC-025 | passed |
+| 125 | 2026-11-30T21:09:57Z | agent:claude-code | implementing | group.committed | info | G7, T7.1, T7.2, T7.3, T7.4 | fe49182ad0 feat(embedded-storage): G7 Entrypoint and end-to-end checks |
+| 126 | 2026-11-30T21:13:15Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.revise | info | G7 | main.go: after loadStore succeeds, recheck runCtx and skip loaded/readiness/'storage loaded' if shutdown began; on a load error, swallow it only when it is context.Canceled (log and exit 1 otherwise), and rewrap the doc comment at main.go:242. storage_load_integration_test.go: make the NFR-004 cycles write one mock per transaction, as creates do in production. Add a unit test that pins the shutdown-vs-load recheck without relying on the repository checking ctx. |
+| 127 | 2026-11-30T21:15:20Z | agent:claude-code | implementing | group.verify | started | G7 |  |
+| 128 | 2026-11-30T21:15:22Z | agent:claude-code | implementing | group.verify | completed (#127) | G7, FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-009, NFR-001, NFR-002, NFR-003, NFR-004, AC-001, AC-002, AC-006, AC-007, AC-008, AC-010, AC-011, AC-012, AC-014, AC-015, AC-016, AC-018, AC-020, AC-021, AC-024, AC-025 | passed |
+| 129 | 2026-11-30T21:15:22Z | agent:claude-code | implementing | group.committed | info | G7, T7.1, T7.2, T7.3, T7.4 | 2e2b25810e feat(embedded-storage): G7 Entrypoint and end-to-end checks |
+| 130 | 2026-11-30T21:15:52Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.approved | info | G7 | 2e2b25810e approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
+| 131 | 2026-11-30T21:15:52Z | user:1944688+darkcarard@users.noreply.github.com | implementing | implement.done | info |  | every group approved |
+| 132 | 2026-11-30T21:16:13Z | user:1944688+darkcarard@users.noreply.github.com | implemented | feature.validate | started |  |  |
+| 133 | 2026-11-30T21:17:21Z | user:1944688+darkcarard@users.noreply.github.com | implemented | feature.validate | completed (#132) |  | PASSED: integration passed, 0 errors, 0 warnings |
+| 134 | 2026-11-30T21:21:23Z | user:1944688+darkcarard@users.noreply.github.com | validated | feature.merge | info |  | sdd/embedded-storage merged into main at 7a9104fcfd (merge commit) |
+| 135 | 2026-11-30T21:21:23Z | user:1944688+darkcarard@users.noreply.github.com | validated | worktree.clean | info |  | removed .sdd/worktrees/embedded-storage |
