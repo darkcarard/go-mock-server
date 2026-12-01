@@ -1,0 +1,6 @@
+{
+  "method": "GET",
+  "path": "/users/{id}",
+  "match": {"headers": {"X-Tenant": "acme"}},
+  "response": {"status_code": 200, "body": {"via": "/users/{id} + X-Tenant: acme"}}
+}
