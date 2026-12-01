@@ -65,6 +65,8 @@ curl -i "localhost:8080/users/42?verbose=true"
 # 500 render_failed: the template needs X-Request-Id, which this request lacks
 ```
 
+To answer clients that do not send the header, give the placeholder a default, `{{header.X-Request-Id | default:'none'}}`; see [Templates](#templates).
+
 ![Quick start: register a mock and call it](docs/demo/gifs/01-quick-start.gif)
 
 For guided tours of the main features (Admin API security, matching rules, persistence, TTL, delete and restore), see the runnable scenarios in [docs/demo](docs/demo/README.md).
