@@ -4,7 +4,7 @@ Short, runnable tours of the mock server. Each scenario starts a fresh server, r
 
 | Scenario | Shows |
 |---|---|
-| [`01-quick-start`](scenarios/01-quick-start.sh) | Register the simplest mock and call it, then add the optional parts: a path parameter, a query criterion, templates and a delay. |
+| [`01-quick-start`](scenarios/01-quick-start.sh) | Register the simplest mock and call it, then add the optional parts: a path parameter, a query criterion, templates and a delay, and fix a missing header with a template default. |
 | [`02-admin-security`](scenarios/02-admin-security.sh) | API keys on every Admin endpoint, duplicates, ownership, locks and the admin role. |
 | [`03-matching`](scenarios/03-matching.sh) | Precedence of static segments and match criteria, namespaces, random delays and ambiguous mocks. |
 | [`04-persistence-and-ttl`](scenarios/04-persistence-and-ttl.sh) | Mocks surviving a restart, and a mock expiring with `ttl_seconds`. |
