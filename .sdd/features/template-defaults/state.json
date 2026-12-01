@@ -4,7 +4,7 @@
   "description": "Literal default values for query and header placeholders that the request does not carry.",
   "created_at": "2026-12-01T16:08:27.855765576Z",
   "created_by": "agent claude-code",
-  "phase": "technical-approved",
+  "phase": "plan-approved",
   "approvals": {
     "functional": {
       "hash": "sha256:dfa6c557eb3116dc4360ca893116cf9c2bbfb29972408bc2662bf3d110692575",
@@ -42,6 +42,15 @@
         "NFR-002"
       ]
     },
+    "plan": {
+      "hash": "sha256:1711816b13f6aa7f78cab8e92610e5f53a61be4ea48c1025dc6e6aab4ac82a44",
+      "source_hashes": {
+        "functional": "sha256:dfa6c557eb3116dc4360ca893116cf9c2bbfb29972408bc2662bf3d110692575",
+        "technical": "sha256:8bfe5d08dea68b6297df0a94a02397f104a19f85c61b7c4983cf178c7d20d3b2"
+      },
+      "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
+      "at": "2026-12-01T16:13:08.644690829Z"
+    },
     "technical": {
       "hash": "sha256:8bfe5d08dea68b6297df0a94a02397f104a19f85c61b7c4983cf178c7d20d3b2",
       "source_hashes": {
@@ -57,5 +66,5 @@
     }
   },
   "current": {},
-  "updated_at": "2026-12-01T16:11:58.093155159Z"
+  "updated_at": "2026-12-01T16:13:08.647596965Z"
 }
