@@ -1,0 +1,48 @@
+{
+  "feature": "template-defaults",
+  "title": "Template Defaults",
+  "description": "Literal default values for query and header placeholders that the request does not carry.",
+  "created_at": "2026-12-01T16:08:27.855765576Z",
+  "created_by": "agent claude-code",
+  "phase": "functional-approved",
+  "approvals": {
+    "functional": {
+      "hash": "sha256:dfa6c557eb3116dc4360ca893116cf9c2bbfb29972408bc2662bf3d110692575",
+      "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
+      "at": "2026-12-01T16:09:52.955173088Z",
+      "ids": [
+        "FR-001",
+        "AC-001",
+        "AC-002",
+        "FR-002",
+        "AC-003",
+        "FR-003",
+        "AC-004",
+        "FR-004",
+        "AC-005",
+        "AC-006",
+        "AC-007",
+        "AC-008",
+        "FR-005",
+        "AC-009",
+        "AC-010",
+        "FR-006",
+        "AC-011",
+        "AC-012",
+        "AC-013",
+        "FR-007",
+        "AC-014",
+        "AC-015",
+        "FR-008",
+        "AC-016",
+        "AC-017",
+        "FR-009",
+        "AC-018",
+        "NFR-001",
+        "NFR-002"
+      ]
+    }
+  },
+  "current": {},
+  "updated_at": "2026-12-01T16:09:52.957420078Z"
+}
