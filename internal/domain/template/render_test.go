@@ -321,3 +321,117 @@ func TestAppendRender_NoAllocs(t *testing.T) {
 		t.Fatalf("AppendRender allocated %.1f times per run, want 0", allocs)
 	}
 }
+
+// covers: AC-005, AC-006, AC-007, AC-008, AC-009, AC-010, AC-011, AC-014
+func TestAppendRender_Defaults_MissingTakesDefaultPresentWins(t *testing.T) {
+	none := fakeValues{}
+	tests := []struct {
+		name string
+		tpl  *Template
+		v    fakeValues
+		want string
+	}{
+		// AC-005: JSON string context.
+		{"AC-005 header missing", mustJSON(t, `{"trace": "{{header.X-Request-Id | default:'none'}}"}`), none, `{"trace": "none"}`},
+		{"AC-005 header present", mustJSON(t, `{"trace": "{{header.X-Request-Id | default:'none'}}"}`),
+			fakeValues{header: map[string]string{"x-request-id": "abc"}}, `{"trace": "abc"}`},
+		// AC-006: empty default.
+		{"AC-006 empty default", mustJSON(t, `{"note": "{{query.note | default:''}}"}`), none, `{"note": ""}`},
+		// AC-007: the default is escaped like a received value.
+		{"AC-007 escaped default", mustJSON(t, `{"v": "x-{{query.v | default:'a\"b\\c'}}"}`), none, `{"v": "x-a\"b\\c"}`},
+		// AC-008: text context.
+		{"AC-008 text missing", mustText(t, "Hello {{query.name | default:'guest'}}"), none, "Hello guest"},
+		{"AC-008 text present", mustText(t, "Hello {{query.name | default:'guest'}}"),
+			fakeValues{query: map[string]string{"name": "Ana"}}, "Hello Ana"},
+		// AC-009, AC-010: a present value wins, even empty.
+		{"AC-009 empty query wins", mustText(t, "[{{query.q | default:'x'}}]"),
+			fakeValues{query: map[string]string{"q": ""}}, "[]"},
+		{"AC-009 empty query wins in JSON", mustJSON(t, `{"q": "{{query.q | default:'x'}}"}`),
+			fakeValues{query: map[string]string{"q": ""}}, `{"q": ""}`},
+		{"AC-010 header wins", mustText(t, "{{header.X-Env | default:'dev'}}"),
+			fakeValues{header: map[string]string{"x-env": "qa"}}, "qa"},
+		// AC-011: typed JSON value context.
+		{"AC-011 typed missing", mustJSON(t, `{"page": "{{query.page | default:'1' | int}}"}`), none, `{"page": 1}`},
+		{"AC-011 typed present", mustJSON(t, `{"page": "{{query.page | default:'1' | int}}"}`),
+			fakeValues{query: map[string]string{"page": "3"}}, `{"page": 3}`},
+		{"AC-011 typed default normalized", mustJSON(t, `{"n": "{{query.n | default:'-0042' | int}}"}`), none, `{"n": -42}`},
+		{"AC-011 float default", mustJSON(t, `{"p": "{{query.p | default:'9.5' | float}}"}`), none, `{"p": 9.5}`},
+		{"AC-011 bool default", mustJSON(t, `{"ok": "{{query.ok | default:'false' | bool}}"}`), none, `{"ok": false}`},
+		// AC-014: header value context.
+		{"AC-014 header value missing", mustHeader(t, "{{header.X-Request-Id | default:'none'}}"), none, "none"},
+		{"AC-014 header value present", mustHeader(t, "{{header.X-Request-Id | default:'none'}}"),
+			fakeValues{header: map[string]string{"x-request-id": "abc"}}, "abc"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := render(t, tt.tpl, tt.v); got != tt.want {
+				t.Fatalf("render = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// covers: AC-007
+func TestAppendRender_DefaultWithJSONSpecials_ValidAndEqual(t *testing.T) {
+	out := render(t, mustJSON(t, `{"v": "{{query.v | default:'a\"b\\c <>'}}"}`), fakeValues{})
+	var got struct{ V string }
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("render %q is not valid JSON: %v", out, err)
+	}
+	if want := "a\"b\\c <>"; got.V != want {
+		t.Fatalf("v = %q, want %q", got.V, want)
+	}
+}
+
+// covers: AC-013
+func TestAppendRender_PresentValueNotConverting_FailsWithoutDefault(t *testing.T) {
+	tpl := mustJSON(t, `{"page": "{{query.page | default:'1' | int}}"}`)
+	_, err := tpl.AppendRender(nil, fakeValues{query: map[string]string{"page": "x"}}, noLimit)
+	var re *RenderError
+	if !errors.As(err, &re) || re.Reason != ReasonConversion || re.Source != SourceQuery || re.Name != "page" || re.Filter != FilterInt {
+		t.Fatalf("error = %#v", err)
+	}
+	if msg := err.Error(); !strings.Contains(msg, "query.page") || !strings.Contains(msg, "int") {
+		t.Fatalf("message = %q", msg)
+	}
+}
+
+// A present but empty value is not missing: with a type filter it fails to
+// convert instead of taking the default.
+//
+// covers: AC-009, AC-013
+func TestAppendRender_PresentEmptyTypedValue_FailsWithoutDefault(t *testing.T) {
+	tpl := mustJSON(t, `{"page": "{{query.page | default:'1' | int}}"}`)
+	out, err := tpl.AppendRender([]byte("prefix"), fakeValues{query: map[string]string{"page": ""}}, noLimit)
+	var re *RenderError
+	if !errors.As(err, &re) || re.Reason != ReasonConversion || re.Name != "page" || re.Filter != FilterInt {
+		t.Fatalf("error = %#v", err)
+	}
+	if string(out) != "prefix" {
+		t.Fatalf("dst = %q, want it unchanged", out)
+	}
+}
+
+// covers: AC-016
+func TestAppendRender_NoDefault_MissingStillFails(t *testing.T) {
+	tpl := mustJSON(t, `{"q": "{{query.q}}", "r": "{{query.r | default:'x'}}"}`)
+	_, err := tpl.AppendRender(nil, fakeValues{}, noLimit)
+	var re *RenderError
+	if !errors.As(err, &re) || re.Reason != ReasonMissing || re.Name != "q" {
+		t.Fatalf("error = %#v", err)
+	}
+	if !strings.Contains(err.Error(), "query.q is missing") {
+		t.Fatalf("message = %q", err.Error())
+	}
+}
+
+// A default counts towards the rendered size like any other value.
+func TestAppendRender_DefaultOverBudget_TooLarge(t *testing.T) {
+	tpl := mustText(t, "{{query.q | default:'0123456789'}}")
+	if _, err := tpl.AppendRender(nil, fakeValues{}, 9); !errors.Is(err, ErrRenderFailed) {
+		t.Fatalf("budget 9: error = %v", err)
+	}
+	if out, err := tpl.AppendRender(nil, fakeValues{}, 10); err != nil || string(out) != "0123456789" {
+		t.Fatalf("budget 10: %q, %v", out, err)
+	}
+}

@@ -120,6 +120,83 @@ func BenchmarkAppendRender_StaticBody(b *testing.B) {
 	})
 }
 
+// largeDefaultJSONTemplate builds a JSON body of exactly size bytes with n
+// placeholders that all have a default: string, int and header defaults in
+// turn, and filler text to reach the size.
+func largeDefaultJSONTemplate(tb testing.TB, size, n int) string {
+	tb.Helper()
+	var b strings.Builder
+	b.WriteString(`{"items":[`)
+	for i := range n {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		switch i % 3 {
+		case 0:
+			fmt.Fprintf(&b, `{"ref":"user-{{query.q | default:'guest'}}-%d"}`, i)
+		case 1:
+			b.WriteString(`{"page":"{{query.page | default:'1' | int}}"}`)
+		default:
+			b.WriteString(`{"trace":"{{header.X-Request-Id | default:'none'}}"}`)
+		}
+	}
+	b.WriteString(`],"filler":"`)
+	const tail = `"}`
+	pad := size - b.Len() - len(tail)
+	if pad < 0 {
+		tb.Fatalf("template prefix is larger than %d bytes", size)
+	}
+	b.WriteString(strings.Repeat("x", pad))
+	b.WriteString(tail)
+	return b.String()
+}
+
+// BenchmarkAppendRender_64KiBJSON100MissingDefaults measures
+// template-defaults NFR-001: p99 < 200 µs to render a 64 KiB JSON body with
+// 100 placeholders, all with a default and all missing from the request.
+//
+// covers: NFR-001
+func BenchmarkAppendRender_64KiBJSON100MissingDefaults(b *testing.B) {
+	src := largeDefaultJSONTemplate(b, 64*1024, 100)
+	tpl, problems := CompileJSON([]byte(src), nil, true)
+	if problems != nil {
+		b.Fatalf("problems = %v", problems)
+	}
+	if got := len(placeholdersOf(tpl)); got != 100 {
+		b.Fatalf("placeholders = %d, want 100", got)
+	}
+	buf := make([]byte, 0, 128*1024)
+	samples := make([]time.Duration, 0, b.N)
+	b.ResetTimer()
+	for b.Loop() {
+		start := time.Now()
+		out, err := tpl.AppendRender(buf[:0], fakeValues{}, 1<<20)
+		samples = append(samples, time.Since(start))
+		if err != nil {
+			b.Fatal(err)
+		}
+		buf = out
+	}
+	b.ReportMetric(p99us(samples), "p99-us")
+}
+
+func TestLargeDefaultJSONTemplate_ExactSizeAndDefaultsRendered(t *testing.T) {
+	src := largeDefaultJSONTemplate(t, 64*1024, 100)
+	if len(src) != 64*1024 {
+		t.Fatalf("size = %d", len(src))
+	}
+	tpl, problems := CompileJSON([]byte(src), nil, true)
+	if problems != nil {
+		t.Fatalf("problems = %v", problems)
+	}
+	out := render(t, tpl, fakeValues{})
+	for _, want := range []string{`"ref":"user-guest-0"`, `"page":1`, `"trace":"none"`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("render lacks %s: %.200s", want, out)
+		}
+	}
+}
+
 func TestLargeJSONTemplate_ExactSizeAndValid(t *testing.T) {
 	src := largeJSONTemplate(t, 64*1024, 100)
 	if len(src) != 64*1024 {
