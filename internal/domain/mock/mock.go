@@ -22,6 +22,12 @@ type Mock struct {
 	response  Response
 	delay     Delay
 
+	// auth protects the mock when protected is true (data-plane-auth). It
+	// is not part of the signature: two mocks that differ only in auth are
+	// duplicates (FR-007).
+	auth      Auth
+	protected bool
+
 	ttlSeconds int64     // 0 means no TTL
 	expiresAt  time.Time // zero means never
 	signature  Signature
@@ -112,6 +118,8 @@ func build(def Definition, now time.Time, lim Limits) (*Mock, []FieldError) {
 	response, rerrs := ParseResponse(def.StatusCode, def.ResponseHeaders, def.BodyKind, def.Body,
 		path.ParamNames(), pathErr == nil, lim)
 	errs = append(errs, rerrs...)
+	auth, protected, aerrs := ParseAuth(def.Auth, path.ParamNames(), pathErr == nil, lim)
+	errs = append(errs, aerrs...)
 	delay, derrs := ParseDelay(def.DelayMs, def.MinDelayMs, def.MaxDelayMs, lim)
 	errs = append(errs, derrs...)
 
@@ -138,6 +146,8 @@ func build(def Definition, now time.Time, lim Limits) (*Mock, []FieldError) {
 		criteria:   criteria,
 		response:   response,
 		delay:      delay,
+		auth:       auth,
+		protected:  protected,
 		ttlSeconds: ttl,
 		signature:  computeSignature(ns, method, path, criteria),
 	}
@@ -200,6 +210,10 @@ func (m *Mock) Response() Response { return m.response }
 
 // Delay returns the mock's delay specification.
 func (m *Mock) Delay() Delay { return m.delay }
+
+// Auth returns the mock's auth block and true, or false when the mock is
+// unprotected (data-plane-auth FR-001).
+func (m *Mock) Auth() (Auth, bool) { return m.auth, m.protected }
 
 // Signature returns the mock's signature.
 func (m *Mock) Signature() Signature { return m.signature }

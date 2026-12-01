@@ -16,4 +16,7 @@ type Limits struct {
 	MaxCriteria int
 	// MaxResponseHeaders is the largest accepted number of response headers.
 	MaxResponseHeaders int
+	// MaxAuthCredentials is the largest accepted number of credentials in
+	// an auth block (data-plane-auth FR-004).
+	MaxAuthCredentials int
 }
