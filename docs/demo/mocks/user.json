@@ -1,0 +1,11 @@
+{
+  "method": "GET",
+  "path": "/users/{id}",
+  "match": {"query": {"verbose": "true"}},
+  "delay_ms": 200,
+  "response": {
+    "status_code": 200,
+    "headers": [{"name": "X-Trace", "value": "{{header.X-Request-Id}}"}],
+    "body": {"id": "{{path.id | int}}", "name": "user-{{path.id}}"}
+  }
+}

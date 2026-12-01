@@ -1,0 +1,5 @@
+[
+  {"identity": "alice", "role": "admin",  "key": "alice-key-0123456789abcdefghijklmnop"},
+  {"identity": "bob",   "role": "editor", "key": "bob-key-0123456789abcdefghijklmnopqr"},
+  {"identity": "carol", "role": "editor", "key": "carol-key-0123456789abcdefghijklmnop"}
+]

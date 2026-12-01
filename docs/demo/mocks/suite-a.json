@@ -1,0 +1,6 @@
+{
+  "namespace": "suite-a",
+  "method": "GET",
+  "path": "/placeholder",
+  "response": {"status_code": 200, "body": {"ok": true}}
+}

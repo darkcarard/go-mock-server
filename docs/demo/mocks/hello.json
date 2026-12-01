@@ -1,0 +1,5 @@
+{
+  "method": "GET",
+  "path": "/hello",
+  "response": {"status_code": 200, "body": {"message": "hello from the mock server"}}
+}

@@ -1,0 +1,5 @@
+{
+  "method": "GET",
+  "path": "/users/{id}",
+  "response": {"status_code": 200, "body": {"id": "{{path.id | int}}", "via": "/users/{id}"}}
+}

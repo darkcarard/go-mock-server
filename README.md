@@ -25,11 +25,24 @@ export MOCKSERVER_ADMIN_KEYS='[
 
 The server logs JSON records to stderr. The Admin API listens on `127.0.0.1:8081`, the Data Plane on `127.0.0.1:8080`, and mocks are stored in `./data`. Use real random keys outside a demo, for example `openssl rand -base64 33`.
 
-Register a mock, then call it:
+Register the simplest mock, a method, a path and a response, then call it:
 
 ```sh
 BOB='Authorization: Bearer bob-key-0123456789abcdefghijklmnopqr'
 
+curl -s -X POST localhost:8081/admin/v1/mocks -H "$BOB" -H 'Content-Type: application/json' -d '{
+  "method": "GET",
+  "path": "/hello",
+  "response": {"status_code": 200, "body": {"message": "hello from the mock server"}}
+}'
+
+curl -i localhost:8080/hello
+# 200 OK, {"message":"hello from the mock server"}
+```
+
+Clients call a mock as they would call the real API: the server requires no special header or query parameter. Everything else is optional. This mock adds a path parameter, a query criterion, a template that echoes a request header, and a delay:
+
+```sh
 curl -s -X POST localhost:8081/admin/v1/mocks -H "$BOB" -H 'Content-Type: application/json' -d '{
   "method": "GET",
   "path": "/users/{id}",
@@ -46,8 +59,15 @@ curl -i "localhost:8080/users/42?verbose=true" -H 'X-Request-Id: abc'
 # After 200 ms: 200 OK, X-Trace: abc, {"id":42,"name":"user-42"}
 
 curl -i localhost:8080/users/42
-# 404 {"error":{"code":"no_mock_matched", ...}}: the query criterion is not met
+# 404 no_mock_matched: the query criterion restricts which requests match
+
+curl -i "localhost:8080/users/42?verbose=true"
+# 500 render_failed: the template needs X-Request-Id, which this request lacks
 ```
+
+![Quick start: register a mock and call it](docs/demo/gifs/01-quick-start.gif)
+
+For guided tours of the main features (Admin API security, matching rules, persistence, TTL, delete and restore), see the runnable scenarios in [docs/demo](docs/demo/README.md).
 
 ## Configuration
 

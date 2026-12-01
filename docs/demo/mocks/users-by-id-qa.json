@@ -1,0 +1,6 @@
+{
+  "method": "GET",
+  "path": "/users/{id}",
+  "match": {"headers": {"X-Env": "qa"}},
+  "response": {"status_code": 200, "body": {"id": "{{path.id | int}}", "via": "/users/{id} + X-Env: qa"}}
+}
