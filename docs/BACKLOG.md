@@ -2,10 +2,6 @@
 
 Deferred decisions and follow-ups found while building features. They are not requirements yet: each one becomes an `FR`/`AC` only when it is written into an approved spec. When you draft the spec named under **Raise in**, review these items with the user first. Once an item is specified or dropped, remove it from this file.
 
-## For a future `data-plane-auth` feature
-
-1. **Optional authentication on mocked endpoints.** The brief (§3.2) lists optional, configurable authentication on the Data Plane to simulate protected APIs. `mock-engine` leaves it out (mock-engine Non-Goals). Decide whether it is set per mock or per namespace, which credentials it checks, and which response it sends when they are missing or wrong. Until then, a header criterion on `Authorization` plus a `401` mock without criteria covers simple cases.
-
 ## For a `mock-engine` amendment: namespace selection
 
 1. **Select a namespace without a request header.** The Data Plane picks the namespace only from `X-Mock-Namespace` (mock-engine FR-003). A suite that needs its own namespace must change its client to send that header, which production clients do not, so the mock is not transparent to the code under test. Options that only change the client's base URL: one Data Plane listener per namespace, or a path prefix such as `/ns/<namespace>/...` stripped before matching. Decide which one, how it combines with the header, and how it interacts with the reserved `/_mockserver` prefix and the no-match response. It changes mock-engine FR-003, so specify it as an amendment of `mock-engine`, not as a new feature, once Quipu supports amending a validated feature; a separate feature would leave two specs describing one rule.
