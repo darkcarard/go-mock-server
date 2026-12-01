@@ -1,11 +1,16 @@
 // Package template compiles mock response templates once, when a mock is
 // registered, and renders them for each request.
 //
-// A template is plain text with placeholders such as {{path.id}} or
-// {{query.n | int}}. There are no expressions: a placeholder names one
-// request value and at most one type filter. The package depends on the
-// standard library only and knows nothing about mocks or transports; request
-// values arrive through the Values interface.
+// A template is plain text with placeholders such as {{path.id}},
+// {{query.n | int}} or {{header.X-Request-Id | default:'none'}}. There are
+// no expressions: a placeholder names one request value, an optional literal
+// default used when a query or header value is missing, and at most one type
+// filter, in that order:
+//
+//	{{ source.name [| default:'literal'] [| int|float|bool] }}
+//
+// The package depends on the standard library only and knows nothing about
+// mocks or transports; request values arrive through the Values interface.
 package template
 
 // Source is where a placeholder's value comes from.
@@ -90,7 +95,7 @@ type part struct {
 	ph      *placeholder
 }
 
-// placeholder is a parsed {{source.name | filter}} reference.
+// placeholder is a parsed {{source.name | default:'x' | filter}} reference.
 type placeholder struct {
 	source Source
 	// name is the name as written, used in errors.
@@ -98,7 +103,13 @@ type placeholder struct {
 	// lookup is the name used to read the value: lower-cased for headers.
 	lookup string
 	filter Filter
-	ctx    emitContext
+	// def is the default literal, without quotes, used when the request
+	// does not carry the value; it is meaningful only when hasDefault is
+	// true. Compilation guarantees that it converts under filter and, in a
+	// header value, holds no CR, LF or NUL (ADR-003).
+	def        string
+	hasDefault bool
+	ctx        emitContext
 }
 
 // Template is a compiled template. It is immutable after compilation and

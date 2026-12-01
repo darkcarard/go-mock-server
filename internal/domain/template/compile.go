@@ -9,6 +9,10 @@ import (
 // Problem reasons reported by the compilers.
 const (
 	reasonFilterNotJSON = "type filters are only allowed in JSON bodies"
+	// reasonDefaultForbiddenChar rejects a default that could not be
+	// written into a header line (FR-009 of response-templating;
+	// template-defaults ADR-003).
+	reasonDefaultForbiddenChar = "the default contains a forbidden character (CR, LF or NUL)"
 	// maxExcerpt bounds the placeholder text quoted in a Problem, so that an
 	// unclosed "{{" near the start of a large body does not copy the body
 	// into the error.
@@ -30,13 +34,18 @@ func CompileText(src string, pathParams []string, checkPathParams bool) (*Templa
 }
 
 // CompileHeaderValue compiles a response header value like CompileText. The
-// rendered values are checked for CR, LF and NUL (FR-009).
+// rendered values are checked for CR, LF and NUL (FR-009), and a default
+// that holds one of them is a problem, so a default never fails a render.
 func CompileHeaderValue(src string, pathParams []string, checkPathParams bool) (*Template, []Problem) {
 	return compileFlat(src, pathParams, checkPathParams, ctxHeader)
 }
 
 func compileFlat(src string, pathParams []string, checkPathParams bool, ctx emitContext) (*Template, []Problem) {
-	segs, problems := scanSegments(src, pathRule{pathParams, checkPathParams}, reasonFilterNotJSON)
+	var check func(*placeholder) string
+	if ctx == ctxHeader {
+		check = checkHeaderDefault
+	}
+	segs, problems := scanSegmentsChecked(src, pathRule{pathParams, checkPathParams}, reasonFilterNotJSON, check)
 	if len(problems) > 0 {
 		return nil, problems
 	}
@@ -72,6 +81,22 @@ type segment struct {
 // empty, a type filter (reported with filterReason). Placeholders are
 // returned with ctx unset.
 func scanSegments(src string, paths pathRule, filterReason string) ([]segment, []Problem) {
+	return scanSegmentsChecked(src, paths, filterReason, nil)
+}
+
+// checkHeaderDefault rejects a default that holds CR, LF or NUL, which a
+// header value cannot carry (template-defaults ADR-003).
+func checkHeaderDefault(ph *placeholder) string {
+	if ph.hasDefault && strings.ContainsAny(ph.def, "\r\n\x00") {
+		return reasonDefaultForbiddenChar
+	}
+	return ""
+}
+
+// scanSegmentsChecked is scanSegments with an extra check for the context:
+// when check is not nil, a placeholder for which it returns a reason is a
+// problem, reported in source order with the others.
+func scanSegmentsChecked(src string, paths pathRule, filterReason string, check func(*placeholder) string) ([]segment, []Problem) {
 	var (
 		segs     []segment
 		problems []Problem
@@ -103,6 +128,12 @@ func scanSegments(src string, paths pathRule, filterReason string) ([]segment, [
 		case ph.filter != FilterNone && filterReason != "":
 			problems = append(problems, Problem{Placeholder: excerpt(raw), Reason: filterReason})
 		default:
+			if check != nil {
+				if reason := check(&ph); reason != "" {
+					problems = append(problems, Problem{Placeholder: excerpt(raw), Reason: reason})
+					continue
+				}
+			}
 			segs = append(segs, segment{ph: &ph, raw: raw})
 		}
 	}

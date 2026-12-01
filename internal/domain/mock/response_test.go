@@ -476,3 +476,31 @@ func TestResponseRenderHeaders_TemplatedBody_ErrNotStatic(t *testing.T) {
 		t.Fatalf("RenderHeaders() error = %v, want ErrNotStatic", err)
 	}
 }
+
+// covers: template-defaults/AC-004, template-defaults/AC-012
+func TestParseResponse_FaultyDefaults_RejectedOnBody(t *testing.T) {
+	body := []byte(`{"id": "{{path.id | default:'0'}}", "page": "{{query.page | default:'first' | int}}"}`)
+	_, errs := ParseResponse(200, nil, BodyJSON, body, []string{"id"}, true, testLimits)
+	want := []string{
+		"{{path.id | default:'0'}}: path placeholders cannot have a default",
+		"{{query.page | default:'first' | int}}: the default is not a valid int",
+	}
+	if got := fieldErrorsOn(errs, "body"); !reflect.DeepEqual(got, want) || len(errs) != len(want) {
+		t.Fatalf("errors = %v, want body %v", errs, want)
+	}
+}
+
+// covers: template-defaults/AC-015
+func TestParseResponse_HeaderDefaultWithLineFeed_RejectedOnResponseHeaders(t *testing.T) {
+	headers := []Header{
+		{Name: "X-Trace", Value: "{{header.X-Request-Id | default:'a\nb'}}"},
+		{Name: "X-Env", Value: "{{header.X-Env | default:'dev'}}"},
+	}
+	_, errs := ParseResponse(200, headers, BodyNone, nil, nil, true, testLimits)
+	want := []string{
+		"header \"X-Trace\": {{header.X-Request-Id | default:'a\nb'}}: the default contains a forbidden character (CR, LF or NUL)",
+	}
+	if got := fieldErrorsOn(errs, "response_headers[]"); !reflect.DeepEqual(got, want) || len(errs) != len(want) {
+		t.Fatalf("errors = %q, want response_headers[] %q", errs, want)
+	}
+}

@@ -195,3 +195,70 @@ func TestCompileHeaderValue_Placeholder_HeaderContext(t *testing.T) {
 		t.Fatalf("problems = %v, want %v", problems, want)
 	}
 }
+
+// covers: AC-002, AC-003, AC-004, AC-012
+func TestCompileText_DefaultProblems_ReportedInSourceOrder(t *testing.T) {
+	src := "{{query.q | default:x}} {{path.id | default:'0'}} {{query.q | default:'a{{b'}} " +
+		"{{query.p | default:'first' | int}} {{query.q | default:'a}}b'}}"
+	tpl, problems := CompileText(src, []string{"id"}, true)
+	if tpl != nil {
+		t.Fatalf("CompileText(%q) returned a template", src)
+	}
+	want := []Problem{
+		{"{{query.q | default:x}}", "a default must be written default:'value'"},
+		{"{{path.id | default:'0'}}", "path placeholders cannot have a default"},
+		{"{{query.q | default:'a{{b'}}", `a default must not contain "{{" or "}}"`},
+		{"{{query.p | default:'first' | int}}", "the default is not a valid int"},
+		{"{{query.q | default:'a}}", "unclosed default value"},
+	}
+	if !reflect.DeepEqual(problems, want) {
+		t.Fatalf("problems =\n%v\nwant\n%v", problems, want)
+	}
+}
+
+// covers: AC-001
+func TestCompileText_Default_PlaceholderCarriesIt(t *testing.T) {
+	tpl, problems := CompileText("Hello {{query.name | default:'guest'}}", nil, true)
+	if problems != nil {
+		t.Fatalf("problems = %v", problems)
+	}
+	want := []placeholder{{source: SourceQuery, name: "name", lookup: "name", def: "guest", hasDefault: true, ctx: ctxText}}
+	if got := placeholdersOf(tpl); !reflect.DeepEqual(got, want) {
+		t.Fatalf("placeholders = %+v, want %+v", got, want)
+	}
+}
+
+// A typed default is still a type filter: text bodies reject it.
+func TestCompileText_TypedDefault_FilterRejected(t *testing.T) {
+	_, problems := CompileText("{{query.p | default:'1' | int}}", nil, true)
+	want := []Problem{{"{{query.p | default:'1' | int}}", "type filters are only allowed in JSON bodies"}}
+	if !reflect.DeepEqual(problems, want) {
+		t.Fatalf("problems = %v, want %v", problems, want)
+	}
+}
+
+// covers: AC-015
+func TestCompileHeaderValue_DefaultWithForbiddenChar_Problem(t *testing.T) {
+	for _, lit := range []string{"a\nb", "a\rb", "a\x00b"} {
+		src := "x-{{header.X-Request-Id | default:'" + lit + "'}}"
+		_, problems := CompileHeaderValue(src, nil, true)
+		want := []Problem{{src[2:], "the default contains a forbidden character (CR, LF or NUL)"}}
+		if !reflect.DeepEqual(problems, want) {
+			t.Fatalf("CompileHeaderValue(%q) problems = %v, want %v", src, problems, want)
+		}
+	}
+
+	// The same literal is fine in a text body, which carries any text.
+	if _, problems := CompileText("{{query.q | default:'a\nb'}}", nil, true); problems != nil {
+		t.Fatalf("CompileText problems = %v", problems)
+	}
+
+	tpl, problems := CompileHeaderValue("{{header.X-Request-Id | default:'none'}}", nil, true)
+	if problems != nil {
+		t.Fatalf("problems = %v", problems)
+	}
+	want := []placeholder{{source: SourceHeader, name: "X-Request-Id", lookup: "x-request-id", def: "none", hasDefault: true, ctx: ctxHeader}}
+	if got := placeholdersOf(tpl); !reflect.DeepEqual(got, want) {
+		t.Fatalf("placeholders = %+v, want %+v", got, want)
+	}
+}
