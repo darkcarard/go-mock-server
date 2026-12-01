@@ -19,6 +19,9 @@ const (
 	outcomeReserved         = "reserved"
 	outcomeClientGone       = "client_gone"
 	outcomeServerShutdown   = "server_shutdown"
+	// outcomeUnauthorized: the request matched a protected mock without an
+	// accepted credential and got its rejection (data-plane-auth FR-008).
+	outcomeUnauthorized = "unauthorized"
 )
 
 // logEntry collects what the handler learns about a request.

@@ -20,6 +20,8 @@ import (
 type Engine interface {
 	Resolve(ctx context.Context, req mock.Request) (engine.Match, bool, error)
 	Render(m engine.Match, attrs mock.RequestAttributes, buf []byte) (mock.Rendered, error)
+	Authorize(m engine.Match, attrs mock.RequestAttributes) bool
+	RenderRejection(m engine.Match, attrs mock.RequestAttributes, buf []byte) (mock.Rendered, error)
 	DelayFor(m engine.Match) time.Duration
 	Wait(ctx context.Context, d time.Duration) error
 }
@@ -181,6 +183,10 @@ func (h *handler) serveMock(ctx context.Context, w http.ResponseWriter, match en
 		}
 	}()
 
+	if !h.engine.Authorize(match, attrs) {
+		h.serveRejection(ctx, w, match, attrs, *buf, entry)
+		return
+	}
 	rendered, err := h.engine.Render(match, attrs, *buf)
 	if err != nil {
 		h.writeRenderFailure(ctx, w, match.Mock.ID(), err)
@@ -202,6 +208,31 @@ func (h *handler) serveMock(ctx context.Context, w http.ResponseWriter, match en
 	}
 	writeMock(w, match.Mock.Response(), rendered)
 	entry.outcome = outcomeMatched
+}
+
+// serveRejection answers a request that matched a protected mock without an
+// accepted credential (data-plane-auth FR-005, FR-006, FR-007). It is sent
+// at once, without the mock's delay: the mock's unauthorized_response,
+// rendered like a response and written with only its declared headers, or
+// the default 401 with the scheme's challenge. A rejection that fails to
+// render is answered like any render failure. The presented credential
+// never reaches the response or the log.
+func (h *handler) serveRejection(ctx context.Context, w http.ResponseWriter, match engine.Match, attrs *requestAttrs, buf []byte, entry *logEntry) {
+	auth, _ := match.Mock.Auth()
+	resp, custom := auth.Unauthorized()
+	if !custom {
+		writeDefaultRejection(w, auth.Challenge(), match.Mock.ID())
+		entry.outcome = outcomeUnauthorized
+		return
+	}
+	rendered, err := h.engine.RenderRejection(match, attrs, buf)
+	if err != nil {
+		h.writeRenderFailure(ctx, w, match.Mock.ID(), err)
+		entry.outcome = outcomeRenderFailed
+		return
+	}
+	writeMock(w, resp, rendered)
+	entry.outcome = outcomeUnauthorized
 }
 
 // writeRenderFailure answers 500 for a mock whose response cannot be

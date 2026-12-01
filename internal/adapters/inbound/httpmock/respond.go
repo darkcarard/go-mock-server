@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+
+	"github.com/darkcarard/go-mock-server/internal/domain/mock"
 )
 
 // Error codes of engine responses (mock-engine FR-003, FR-008, FR-009,
@@ -22,7 +24,12 @@ const (
 	codeMethodNotAllowed = "method_not_allowed"
 	codeInternal         = "internal"
 	codeNotReady         = "not_ready"
+	codeUnauthorized     = "unauthorized"
 )
+
+// messageUnauthorized is the message of the default rejection. It never
+// quotes the presented credential (data-plane-auth AC-016).
+const messageUnauthorized = "a valid credential is required"
 
 // messageNotReady is the message of the not_ready response
 // (embedded-storage technical spec, Inbound adapters).
@@ -57,6 +64,18 @@ func writeEngineJSON(w http.ResponseWriter, status int, body []byte) {
 	h.Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
+}
+
+// writeDefaultRejection writes the default rejection of a protected mock
+// (data-plane-auth FR-005): 401, the scheme's WWW-Authenticate challenge,
+// and the engine error body with code unauthorized and the mock ID.
+func writeDefaultRejection(w http.ResponseWriter, challenge string, id mock.ID) {
+	w.Header().Set("WWW-Authenticate", challenge)
+	writeEngineError(w, http.StatusUnauthorized, errorDetail{
+		Code:    codeUnauthorized,
+		Message: messageUnauthorized,
+		MockID:  string(id),
+	})
 }
 
 // writeEngineError writes an engine error response with the given status

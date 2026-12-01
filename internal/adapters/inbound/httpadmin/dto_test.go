@@ -16,7 +16,7 @@ import (
 
 var (
 	dtoTime   = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
-	dtoLimits = mock.Limits{MaxDelayMs: 30000, MaxTTLSeconds: 86400, MaxTemplateBytes: 65536, MaxCriteria: 16, MaxResponseHeaders: 32}
+	dtoLimits = mock.Limits{MaxDelayMs: 30000, MaxTTLSeconds: 86400, MaxTemplateBytes: 65536, MaxCriteria: 16, MaxResponseHeaders: 32, MaxAuthCredentials: 16}
 	dtoID     = mock.ID("6f1c2a9e-1b2c-4d3e-8f40-123456789abc")
 )
 
@@ -324,5 +324,72 @@ func TestDefinitionFromDTO_NullCriteriaObjects_MeanNoCriteria(t *testing.T) {
 	def := definitionFrom(t, `{"method":"GET","path":"/x","match":{"headers":null,"query":null},"response":{"status_code":204}}`)
 	if def.Headers != nil || def.Query != nil {
 		t.Fatalf("criteria = %v / %v, want none", def.Headers, def.Query)
+	}
+}
+
+const authRequestBody = `{"method":"GET","path":"/orders/{id}","response":{"status_code":200,"body":{"ok":true}},
+	"auth":{"scheme":"api_key","header":"X-API-Key","credentials":["k1","k2"],
+		"unauthorized_response":{"status_code":401,"headers":[{"name":"WWW-Authenticate","value":"ApiKey"}],"body":{ "order" : "{{path.id}}" }}}}`
+
+// covers: FR-001
+func TestDefinitionFromDTO_Auth_MapsEveryField(t *testing.T) {
+	def := definitionFrom(t, authRequestBody)
+	a := def.Auth
+	if a == nil || a.Scheme != "api_key" || a.Header == nil || *a.Header != "X-API-Key" || len(a.Credentials) != 2 || a.Credentials[1] != "k2" {
+		t.Fatalf("auth = %+v", a)
+	}
+	u := a.Unauthorized
+	if u == nil || u.StatusCode != 401 || len(u.Headers) != 1 || u.BodyKind != mock.BodyJSON || string(u.Body) != `{"order":"{{path.id}}"}` {
+		t.Fatalf("unauthorized = %+v (body %s)", u, u.Body)
+	}
+
+	if def := definitionFrom(t, minimalMockBody); def.Auth != nil {
+		t.Fatalf("auth = %+v, want nil without an auth member", def.Auth)
+	}
+	if def := definitionFrom(t, `{"method":"GET","path":"/x","response":{"status_code":200},"auth":null}`); def.Auth != nil {
+		t.Fatalf("auth = %+v, want nil for null", def.Auth)
+	}
+}
+
+const minimalMockBody = `{"method":"GET","path":"/x","response":{"status_code":200}}`
+
+// A body/body_text conflict in the rejection is reported on auth.
+//
+// covers: FR-004
+func TestDefinitionFromDTO_AuthRejectionBodyConflict_InvalidMockOnAuth(t *testing.T) {
+	dto := requestFrom(t, `{"method":"GET","path":"/x","response":{"status_code":200},
+		"auth":{"scheme":"bearer","credentials":["t"],"unauthorized_response":{"status_code":401,"body":{},"body_text":"x"}}}`)
+	_, err := dto.definition()
+	var ve *mock.ValidationError
+	if !errors.As(err, &ve) || len(ve.Fields) != 1 || ve.Fields[0].Field != "auth" ||
+		ve.Fields[0].Reason != "unauthorized_response: use either body or body_text, not both" {
+		t.Fatalf("error = %v, want one invalid_mock field on auth", err)
+	}
+
+	dto = requestFrom(t, `{"method":"GET","path":"/x","response":{"status_code":200},
+		"auth":{"scheme":"bearer","credentials":["t"],"unauthorized_response":{"status_code":401,"headers":[null]}}}`)
+	_, err = dto.definition()
+	var re *RequestError
+	if !errors.As(err, &re) || re.Detail != "auth.unauthorized_response.headers[0] must not be null" {
+		t.Fatalf("error = %v, want malformed_request naming the null header", err)
+	}
+}
+
+// covers: FR-001
+func TestMockDTO_Auth_ReturnedAsRegisteredAndOmittedWhenAbsent(t *testing.T) {
+	m := mockFrom(t, authRequestBody)
+	got := representation(t, m)
+	want := `{"scheme":"api_key","header":"X-API-Key","credentials":["k1","k2"],` +
+		`"unauthorized_response":{"status_code":401,"headers":[{"name":"WWW-Authenticate","value":"ApiKey"}],"body":{"order":"{{path.id}}"}}}`
+	if string(field(t, got, "auth")) != want {
+		t.Fatalf("auth = %s, want %s", field(t, got, "auth"), want)
+	}
+
+	bearer := mockFrom(t, `{"method":"GET","path":"/x","response":{"status_code":200},"auth":{"scheme":"bearer","credentials":["t1"]}}`)
+	if b := string(field(t, representation(t, bearer), "auth")); b != `{"scheme":"bearer","credentials":["t1"]}` {
+		t.Fatalf("bearer auth = %s, want no header and no unauthorized_response", b)
+	}
+	if _, ok := representation(t, mockFrom(t, minimalMockBody))["auth"]; ok {
+		t.Fatal("an unprotected mock has an auth member")
 	}
 }

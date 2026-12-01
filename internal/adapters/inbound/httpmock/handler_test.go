@@ -23,7 +23,7 @@ import (
 
 var (
 	t0         = time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
-	testLimits = mock.Limits{MaxDelayMs: 30000, MaxTTLSeconds: 86400, MaxTemplateBytes: 65536, MaxCriteria: 16, MaxResponseHeaders: 32}
+	testLimits = mock.Limits{MaxDelayMs: 30000, MaxTTLSeconds: 86400, MaxTemplateBytes: 65536, MaxCriteria: 16, MaxResponseHeaders: 32, MaxAuthCredentials: 16}
 )
 
 // fixedClock always tells t0.
@@ -897,6 +897,12 @@ func (e *countingEngine) Render(engine.Match, mock.RequestAttributes, []byte) (m
 	return mock.Rendered{}, errors.New("unused")
 }
 
+func (e *countingEngine) Authorize(engine.Match, mock.RequestAttributes) bool { return true }
+
+func (e *countingEngine) RenderRejection(engine.Match, mock.RequestAttributes, []byte) (mock.Rendered, error) {
+	return mock.Rendered{}, errors.New("unused")
+}
+
 func (e *countingEngine) DelayFor(engine.Match) time.Duration { return 0 }
 
 func (e *countingEngine) Wait(context.Context, time.Duration) error { return nil }
@@ -988,4 +994,164 @@ func TestHandler_NotLoaded_ServesOnceLoadedOrWithoutGate(t *testing.T) {
 
 	answeredBy(t, gated.serve("GET", "/items"), "a")
 	answeredBy(t, ungated.serve("GET", "/items"), "a")
+}
+
+// protected returns d protected by auth.
+func protected(d mock.Definition, auth mock.AuthDefinition) mock.Definition {
+	d.Auth = &auth
+	return d
+}
+
+func bearerAuth(creds ...string) mock.AuthDefinition {
+	return mock.AuthDefinition{Scheme: "bearer", Credentials: creds}
+}
+
+// defaultRejection decodes a default 401 rejection and returns its detail,
+// after checking its status and engine headers.
+func defaultRejection(t *testing.T, rec *httptest.ResponseRecorder, challenge string) errorDetail {
+	t.Helper()
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d %s, want 401", rec.Code, rec.Body)
+	}
+	for name, want := range map[string]string{
+		"WWW-Authenticate": challenge,
+		"Content-Type":     "application/json",
+		"Cache-Control":    "no-store",
+	} {
+		if got := rec.Header().Get(name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	var body engineError
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %s: %v", rec.Body, err)
+	}
+	return body.Error
+}
+
+// covers: AC-004
+func TestHandler_Auth_UnprotectedMock_AnswersWithoutCredential(t *testing.T) {
+	h := newHarness(t, Options{})
+	h.add(labelled("", "GET", "/open", "open"))
+	answeredBy(t, h.serve("GET", "/open"), "open")
+}
+
+// covers: AC-014, AC-016
+func TestHandler_Auth_BearerDefaultRejection_401WithChallenge(t *testing.T) {
+	h := newHarness(t, Options{})
+	m := h.add(protected(labelled("", "GET", "/orders", "orders"), bearerAuth("t1", "t2")))
+
+	answeredBy(t, h.serve("GET", "/orders", [2]string{"Authorization", "Bearer t2"}), "orders")
+
+	for name, hdrs := range map[string][][2]string{
+		"no credential": nil,
+		"wrong token":   {{"Authorization", "Bearer wrong-token"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := h.serve("GET", "/orders", hdrs...)
+			got := defaultRejection(t, rec, `Bearer realm="mockserver"`)
+			if got.Code != "unauthorized" || got.MockID != string(m.ID()) || got.Message == "" {
+				t.Fatalf("error = %+v, want code unauthorized and the mock ID", got)
+			}
+			if strings.Contains(rec.Body.String(), "wrong-token") {
+				t.Fatalf("body %s quotes the presented token", rec.Body)
+			}
+		})
+	}
+}
+
+// covers: AC-015
+func TestHandler_Auth_APIKeyDefaultRejection_401WithHeaderChallenge(t *testing.T) {
+	h := newHarness(t, Options{})
+	header := "X-API-Key"
+	h.add(protected(labelled("", "GET", "/orders", "orders"), mock.AuthDefinition{Scheme: "api_key", Header: &header, Credentials: []string{"k1", "k2"}}))
+
+	answeredBy(t, h.serve("GET", "/orders", [2]string{"x-api-key", "k2"}), "orders")
+	defaultRejection(t, h.serve("GET", "/orders", [2]string{"X-API-Key", "k3"}), `ApiKey header="X-API-Key"`)
+}
+
+// covers: AC-017
+func TestHandler_Auth_CustomRejection_RenderedWithDeclaredStatusAndHeader(t *testing.T) {
+	h := newHarness(t, Options{})
+	a := bearerAuth("t1")
+	a.Unauthorized = &mock.ResponseDefinition{
+		StatusCode: 403,
+		Headers:    []mock.Header{{Name: "WWW-Authenticate", Value: `Bearer error="invalid_token"`}},
+		BodyKind:   mock.BodyJSON,
+		Body:       []byte(`{"message": "token {{header.X-Request-Id | default:'none'}} rejected"}`),
+	}
+	h.add(protected(labelled("", "GET", "/orders", "orders"), a))
+
+	rec := h.serve("GET", "/orders", [2]string{"Authorization", "Bearer wrong"}, [2]string{"X-Request-Id", "r1"})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d %s, want 403", rec.Code, rec.Body)
+	}
+	if got := rec.Header().Get("WWW-Authenticate"); got != `Bearer error="invalid_token"` {
+		t.Errorf("WWW-Authenticate = %q", got)
+	}
+	if want := `{"message": "token r1 rejected"}`; rec.Body.String() != want {
+		t.Errorf("body = %s, want %s", rec.Body, want)
+	}
+}
+
+// covers: AC-019
+func TestHandler_Auth_CustomRejection_OnlyDeclaredHeaders(t *testing.T) {
+	h := newHarness(t, Options{})
+	a := bearerAuth("t1")
+	a.Unauthorized = &mock.ResponseDefinition{
+		StatusCode: 401,
+		Headers:    []mock.Header{{Name: "Content-Type", Value: "text/plain"}},
+		BodyKind:   mock.BodyText,
+		Body:       []byte("denied"),
+	}
+	h.add(protected(labelled("", "GET", "/orders", "orders"), a))
+
+	rec := h.serve("GET", "/orders")
+	if rec.Code != http.StatusUnauthorized || rec.Body.String() != "denied" {
+		t.Fatalf("response = %d %s, want 401 denied", rec.Code, rec.Body)
+	}
+	for name := range rec.Header() {
+		if name != "Content-Type" {
+			t.Errorf("header %s added by the server", name)
+		}
+	}
+	if got := rec.Header().Get("Content-Type"); got != "text/plain" {
+		t.Errorf("Content-Type = %q", got)
+	}
+}
+
+// covers: AC-021
+func TestHandler_Auth_RejectionSkipsDelayAcceptedWaits(t *testing.T) {
+	h := newHarness(t, Options{})
+	d := protected(labelled("", "GET", "/slow", "slow"), bearerAuth("t1"))
+	d.DelayMs = i64p(2000)
+	h.add(d)
+
+	defaultRejection(t, h.serve("GET", "/slow"), `Bearer realm="mockserver"`)
+	if calls := h.sleeper.Calls(); len(calls) != 0 {
+		t.Fatalf("sleeper calls after a rejection = %v, want none", calls)
+	}
+
+	answeredBy(t, h.serve("GET", "/slow", [2]string{"Authorization", "Bearer t1"}), "slow")
+	if calls := h.sleeper.Calls(); !slices.Equal(calls, []time.Duration{2 * time.Second}) {
+		t.Fatalf("sleeper calls = %v, want [2s]", calls)
+	}
+}
+
+// covers: AC-023
+func TestHandler_Auth_RejectionRenderFailure_500WithoutDelay(t *testing.T) {
+	h := newHarness(t, Options{})
+	a := bearerAuth("t1")
+	a.Unauthorized = &mock.ResponseDefinition{StatusCode: 401, BodyKind: mock.BodyJSON, Body: []byte(`{"q": "{{query.q}}"}`)}
+	d := protected(labelled("", "GET", "/orders", "orders"), a)
+	d.DelayMs = i64p(2000)
+	m := h.add(d)
+
+	got := renderFailure(t, h.serve("GET", "/orders"))
+	if got.Code != "render_failed" || got.MockID != string(m.ID()) {
+		t.Fatalf("error = %+v, want render_failed for the mock", got)
+	}
+	if calls := h.sleeper.Calls(); len(calls) != 0 {
+		t.Fatalf("sleeper calls = %v, want none", calls)
+	}
 }

@@ -173,3 +173,27 @@ func TestAccessLog_StatusWriter_UnwrapsForDeadlines(t *testing.T) {
 		t.Fatal("the deadline did not reach the underlying writer")
 	}
 }
+
+// covers: AC-024
+func TestLog_AuthRejected_OutcomeUnauthorizedWithoutCredential(t *testing.T) {
+	h, logs := loggedHarness(t)
+	m := h.add(protected(labelled("", "GET", "/orders", "orders"), bearerAuth("accepted-token")))
+
+	rec := h.serve("GET", "/orders", [2]string{"Authorization", "Bearer secret-token"})
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d %s, want 401", rec.Code, rec.Body)
+	}
+
+	got := onlyRecord(t, logs)
+	want := map[string]any{"mock_id": string(m.ID()), "status": float64(401), "outcome": outcomeUnauthorized}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("record[%s] = %v, want %v", k, got[k], v)
+		}
+	}
+	for _, secret := range []string{"secret-token", "accepted-token"} {
+		if strings.Contains(logs.String(), secret) {
+			t.Errorf("the log contains %q: %s", secret, logs)
+		}
+	}
+}
