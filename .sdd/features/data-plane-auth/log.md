@@ -10,3 +10,6 @@
 | 4 | 2026-12-01T17:22:14Z | agent:claude-code | technical-drafting | spec.create | info |  | created specs/data-plane-auth/technical.md from template ("Data Plane Authentication") |
 | 5 | 2026-12-01T17:25:10Z | user:1944688+darkcarard@users.noreply.github.com | technical-drafting | spec.approve | started | technical |  |
 | 6 | 2026-12-01T17:25:10Z | user:1944688+darkcarard@users.noreply.github.com | technical-approved | spec.approve | completed (#5) | technical, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005 | technical.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
+| 7 | 2026-12-01T17:28:48Z | agent:claude-code | plan-drafting | plan.create | info |  | created specs/data-plane-auth/plan.md from template ("Data Plane Authentication") |
+| 8 | 2026-12-01T17:30:08Z | user:1944688+darkcarard@users.noreply.github.com | plan-drafting | plan.approve | started | plan |  |
+| 9 | 2026-12-01T17:30:08Z | user:1944688+darkcarard@users.noreply.github.com | plan-approved | plan.approve | completed (#8) | plan | plan.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |

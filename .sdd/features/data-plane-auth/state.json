@@ -4,7 +4,7 @@
   "description": "Optional authentication on mocked endpoints, to simulate protected APIs.",
   "created_at": "2026-12-01T17:05:41.289338906Z",
   "created_by": "agent claude-code",
-  "phase": "technical-approved",
+  "phase": "plan-approved",
   "approvals": {
     "functional": {
       "hash": "sha256:494c49716ca80fa5855f9ad7ec8f53628538385a92e54be25eed6385cfc7056e",
@@ -48,6 +48,15 @@
         "NFR-002"
       ]
     },
+    "plan": {
+      "hash": "sha256:0c6c5e9143ef5ffb573d15b09faf5321b481af58f6d73a8cb9106c4bad6c1578",
+      "source_hashes": {
+        "functional": "sha256:494c49716ca80fa5855f9ad7ec8f53628538385a92e54be25eed6385cfc7056e",
+        "technical": "sha256:8a9a0ffd62d1c230f3956bfde9370374be9e033ef68ffafa78965e880de71a7e"
+      },
+      "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
+      "at": "2026-12-01T17:30:08.036746612Z"
+    },
     "technical": {
       "hash": "sha256:8a9a0ffd62d1c230f3956bfde9370374be9e033ef68ffafa78965e880de71a7e",
       "source_hashes": {
@@ -65,5 +74,5 @@
     }
   },
   "current": {},
-  "updated_at": "2026-12-01T17:25:10.045974352Z"
+  "updated_at": "2026-12-01T17:30:08.040404139Z"
 }
