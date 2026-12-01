@@ -847,3 +847,97 @@ func TestMockserver_DefaultNotConverting_400InvalidMockNamingPlaceholderAndFilte
 	}
 	p.stop(t)
 }
+
+// covers: data-plane-auth/AC-001, data-plane-auth/AC-014, data-plane-auth/AC-016, data-plane-auth/AC-017, data-plane-auth/AC-020, data-plane-auth/AC-024
+func TestMockserver_Auth_ProtectsRejectsAndLogsWithoutToken(t *testing.T) {
+	p, admin, data := both(t)
+
+	// AC-001: the auth block is returned as registered.
+	created := admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks", `{"method":"GET","path":"/users/me",
+		"response":{"status_code":200,"body":{"user":"me"}},
+		"auth":{"scheme":"bearer","credentials":["t1","t2"]}}`, 201)
+	if got, want := string(created["auth"]), `{"scheme":"bearer","credentials":["t1","t2"]}`; got != want {
+		t.Fatalf("created auth = %s, want %s", got, want)
+	}
+	meID := unquote(t, created["id"])
+	if _, read, _ := admin.call(bobIntKey, http.MethodGet, "/admin/v1/mocks/"+meID, ""); string(read["auth"]) != string(created["auth"]) {
+		t.Fatalf("read auth = %s, want %s", read["auth"], created["auth"])
+	}
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks", `{"method":"GET","path":"/users/{id}",
+		"response":{"status_code":200,"body":{"user":"{{path.id}}"}}}`, 201)
+
+	// An accepted token gets the response.
+	resp, body := data.getWith("/users/me", map[string]string{"Authorization": "Bearer t2"})
+	if resp.StatusCode != http.StatusOK || body != `{"user":"me"}` {
+		t.Fatalf("accepted token: %d %s", resp.StatusCode, body)
+	}
+
+	// defaultRejection fails unless the response is the default 401 of
+	// /users/me, not the answer of /users/{id}.
+	defaultRejection := func(what string, resp *http.Response, body string) {
+		t.Helper()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("%s: %d %s, want 401", what, resp.StatusCode, body)
+		}
+		for name, want := range map[string]string{
+			"WWW-Authenticate": `Bearer realm="mockserver"`,
+			"Content-Type":     "application/json",
+			"Cache-Control":    "no-store",
+		} {
+			if got := resp.Header.Get(name); got != want {
+				t.Errorf("%s: %s = %q, want %q", what, name, got, want)
+			}
+		}
+		var rejection struct {
+			Error struct {
+				Code   string `json:"code"`
+				MockID string `json:"mock_id"`
+			}
+		}
+		if err := json.Unmarshal([]byte(body), &rejection); err != nil || rejection.Error.Code != "unauthorized" || rejection.Error.MockID != meID {
+			t.Fatalf("%s: rejection body %s, want unauthorized for %s", what, body, meID)
+		}
+	}
+
+	// AC-014, AC-020: no credential gets the default 401 of /users/me, not
+	// the answer of /users/{id}.
+	resp, body = data.getWith("/users/me", nil)
+	defaultRejection("no credential", resp, body)
+
+	// AC-016, AC-024: a wrong token gets the same rejection, which never
+	// quotes it.
+	resp, body = data.getWith("/users/me", map[string]string{"Authorization": "Bearer secret-token"})
+	defaultRejection("wrong token", resp, body)
+	if strings.Contains(body, "secret-token") {
+		t.Fatalf("rejection body %s quotes the token", body)
+	}
+
+	// AC-017: a custom rejection renders its template.
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks", `{"method":"GET","path":"/orders",
+		"response":{"status_code":200,"body":{"ok":true}},
+		"auth":{"scheme":"bearer","credentials":["t1"],"unauthorized_response":{"status_code":403,
+			"headers":[{"name":"WWW-Authenticate","value":"Bearer error=\"invalid_token\""}],
+			"body":{"message":"token {{header.X-Request-Id | default:'none'}} rejected"}}}}`, 201)
+	resp, body = data.getWith("/orders", map[string]string{"Authorization": "Bearer wrong", "X-Request-Id": "r1"})
+	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("WWW-Authenticate") != `Bearer error="invalid_token"` ||
+		body != `{"message":"token r1 rejected"}` {
+		t.Fatalf("custom rejection = %d %q %s", resp.StatusCode, resp.Header.Get("WWW-Authenticate"), body)
+	}
+
+	// AC-024: the rejection is logged as unauthorized, without the token.
+	p.stop(t)
+	var found bool
+	for line := range strings.Lines(p.stderr.String()) {
+		var rec map[string]any
+		if json.Unmarshal([]byte(line), &rec) == nil && rec["msg"] == "data plane request" &&
+			rec["outcome"] == "unauthorized" && rec["mock_id"] == meID && rec["status"] == float64(401) {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no unauthorized log record for %s: %s", meID, p.stderr)
+	}
+	if strings.Contains(p.stderr.String(), "secret-token") {
+		t.Errorf("the log contains the token")
+	}
+}

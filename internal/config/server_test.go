@@ -12,15 +12,16 @@ import (
 var numericVars = []string{
 	EnvAdminMaxBodyBytes, EnvMaxDelayMs, EnvMaxTTLSeconds, EnvMaxTemplateBytes,
 	EnvMaxCriteria, EnvMaxResponseHeaders, EnvDeletedRetention, EnvMaxRenderedBytes,
+	EnvMaxAuthCredentials,
 }
 
-// covers: admin-api/FR-001, admin-api/FR-002, admin-api/AC-001, admin-api/AC-005, FR-001, FR-008
+// covers: admin-api/FR-001, admin-api/FR-002, admin-api/AC-001, admin-api/AC-005, FR-001, FR-008, data-plane-auth/FR-004
 func TestLoadServer_NothingSet_Defaults(t *testing.T) {
 	for name, vars := range map[string]map[string]string{
 		"unset": nil,
 		"empty": {EnvAdminAddr: "", EnvAdminMaxBodyBytes: "", EnvMaxDelayMs: "", EnvMaxTTLSeconds: "", EnvMaxTemplateBytes: "",
 			EnvMaxCriteria: "", EnvMaxResponseHeaders: "", EnvDeletedRetention: "", EnvMaxRenderedBytes: "",
-			EnvDataAddr: "", EnvNoMatchStatus: "", EnvStorage: "", EnvPurgeInterval: ""},
+			EnvDataAddr: "", EnvNoMatchStatus: "", EnvStorage: "", EnvPurgeInterval: "", EnvMaxAuthCredentials: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := LoadServer(env(vars))
@@ -31,7 +32,7 @@ func TestLoadServer_NothingSet_Defaults(t *testing.T) {
 				AdminAddr:    "127.0.0.1:8081",
 				DataAddr:     "127.0.0.1:8080",
 				MaxBodyBytes: 262144,
-				Limits:       mock.Limits{MaxDelayMs: 30000, MaxTTLSeconds: 86400, MaxTemplateBytes: 65536, MaxCriteria: 16, MaxResponseHeaders: 32},
+				Limits:       mock.Limits{MaxDelayMs: 30000, MaxTTLSeconds: 86400, MaxTemplateBytes: 65536, MaxCriteria: 16, MaxResponseHeaders: 32, MaxAuthCredentials: 16},
 				Retention:    24 * time.Hour,
 
 				MaxRenderedBytes: 1048576,
@@ -64,6 +65,7 @@ func TestLoadServer_EverythingSet_Applied(t *testing.T) {
 		EnvStorage:            "memory",
 		EnvDataDir:            "/var/lib/mockserver",
 		EnvPurgeInterval:      "5",
+		EnvMaxAuthCredentials: "3",
 	}))
 	if err != nil {
 		t.Fatalf("LoadServer() error = %v", err)
@@ -72,7 +74,7 @@ func TestLoadServer_EverythingSet_Applied(t *testing.T) {
 		AdminAddr:    "127.0.0.1:9091",
 		DataAddr:     "0.0.0.0:9090",
 		MaxBodyBytes: 100000,
-		Limits:       mock.Limits{MaxDelayMs: 5000, MaxTTLSeconds: 600, MaxTemplateBytes: 100000, MaxCriteria: 4, MaxResponseHeaders: 8},
+		Limits:       mock.Limits{MaxDelayMs: 5000, MaxTTLSeconds: 600, MaxTemplateBytes: 100000, MaxCriteria: 4, MaxResponseHeaders: 8, MaxAuthCredentials: 3},
 		Retention:    time.Hour,
 
 		MaxRenderedBytes: 200000,
