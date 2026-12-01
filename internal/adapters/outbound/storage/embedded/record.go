@@ -13,9 +13,15 @@ import (
 	"github.com/darkcarard/go-mock-server/internal/domain/mock"
 )
 
-// formatVersion is the storage format version this server writes and reads
-// (embedded-storage ADR-004).
-const formatVersion = 1
+// formatVersion is the storage format version this server writes
+// (embedded-storage/ADR-004). Version 2 adds the optional auth member
+// (data-plane-auth ADR-004).
+const formatVersion = 2
+
+// readableVersions are the storage format versions this server reads.
+// Version 1 records are version 2 records without auth, so they need no
+// migration; Open only raises the marker (data-plane-auth ADR-004).
+var readableVersions = []int{1, 2}
 
 // record is the JSON form of a mock.Snapshot. Required members are pointers
 // so that a missing one is told apart from a zero value; optional members
@@ -44,6 +50,25 @@ type recordDefinition struct {
 	MinDelayMs      *int64          `json:"min_delay_ms"`
 	MaxDelayMs      *int64          `json:"max_delay_ms"`
 	TTLSeconds      *int64          `json:"ttl_seconds"`
+	Auth            *recordAuth     `json:"auth,omitzero"`
+}
+
+// recordAuth is the stored auth block of a protected mock
+// (data-plane-auth FR-001).
+type recordAuth struct {
+	Scheme       *string         `json:"scheme"`
+	Header       *string         `json:"header,omitzero"`
+	Credentials  []string        `json:"credentials"`
+	Unauthorized *recordResponse `json:"unauthorized,omitzero"`
+}
+
+// recordResponse is a stored response: the custom rejection of an auth
+// block.
+type recordResponse struct {
+	StatusCode      *int            `json:"status_code"`
+	ResponseHeaders []recordPair    `json:"response_headers"`
+	BodyKind        *recordBodyKind `json:"body_kind"`
+	Body            []byte          `json:"body"`
 }
 
 type recordPair struct {
@@ -101,6 +126,13 @@ func encodeRecord(s mock.Snapshot) ([]byte, error) {
 			TTLSeconds:      d.TTLSeconds,
 		},
 	}
+	if a := d.Auth; a != nil {
+		ra, err := encodeAuth(s.ID, a)
+		if err != nil {
+			return nil, err
+		}
+		r.Definition.Auth = ra
+	}
 	if del := s.Deletion; del != nil {
 		at, purgeAt, by := del.At.UTC(), del.PurgeAt.UTC(), string(del.By)
 		r.Deletion = &recordDeletion{At: &at, By: &by, PurgeAt: &purgeAt}
@@ -151,10 +183,55 @@ func decodeRecord(data []byte) (mock.Snapshot, error) {
 			TTLSeconds:      d.TTLSeconds,
 		},
 	}
+	if a := d.Auth; a != nil {
+		ad, err := a.decode()
+		if err != nil {
+			return mock.Snapshot{}, err
+		}
+		s.Definition.Auth = ad
+	}
 	if del := r.Deletion; del != nil {
 		s.Deletion = &mock.Deletion{At: *del.At, By: mock.OwnerID(*del.By), PurgeAt: *del.PurgeAt}
 	}
 	return s, nil
+}
+
+// encodeAuth returns the stored form of an auth block.
+func encodeAuth(id mock.ID, a *mock.AuthDefinition) (*recordAuth, error) {
+	scheme := a.Scheme
+	ra := &recordAuth{Scheme: &scheme, Header: a.Header, Credentials: a.Credentials}
+	if u := a.Unauthorized; u != nil {
+		kind, ok := bodyKinds[u.BodyKind]
+		if !ok {
+			return nil, fmt.Errorf("encoding mock %s: unknown body kind %d", id, u.BodyKind)
+		}
+		status := u.StatusCode
+		ra.Unauthorized = &recordResponse{
+			StatusCode:      &status,
+			ResponseHeaders: pairsOf(u.Headers, func(h mock.Header) recordPair { return recordPair(h) }),
+			BodyKind:        &kind,
+			Body:            u.Body,
+		}
+	}
+	return ra, nil
+}
+
+// decode returns the auth block of a stored record.
+func (a *recordAuth) decode() (*mock.AuthDefinition, error) {
+	def := &mock.AuthDefinition{Scheme: *a.Scheme, Header: a.Header, Credentials: a.Credentials}
+	if u := a.Unauthorized; u != nil {
+		kind, err := u.BodyKind.parse()
+		if err != nil {
+			return nil, err
+		}
+		def.Unauthorized = &mock.ResponseDefinition{
+			StatusCode: *u.StatusCode,
+			Headers:    pairsOf(u.ResponseHeaders, func(p recordPair) mock.Header { return mock.Header(p) }),
+			BodyKind:   kind,
+			Body:       emptyAsNil(u.Body),
+		}
+	}
+	return def, nil
 }
 
 // check reports the first required member the record lacks.
@@ -186,6 +263,16 @@ func (r *record) check() error {
 		return missing("definition.status_code")
 	case d.BodyKind == nil:
 		return missing("definition.body_kind")
+	}
+	if a := d.Auth; a != nil {
+		switch {
+		case a.Scheme == nil:
+			return missing("definition.auth.scheme")
+		case a.Unauthorized != nil && a.Unauthorized.StatusCode == nil:
+			return missing("definition.auth.unauthorized.status_code")
+		case a.Unauthorized != nil && a.Unauthorized.BodyKind == nil:
+			return missing("definition.auth.unauthorized.body_kind")
+		}
 	}
 	if del := r.Deletion; del != nil {
 		switch {

@@ -13,13 +13,7 @@ import (
 // (FR-007, response-templating NFR-002). A failure is the
 // *template.RenderError of the domain, unchanged (FR-009).
 func (s *Service) Render(m Match, attrs mock.RequestAttributes, buf []byte) (mock.Rendered, error) {
-	resp := m.Mock.Response()
-	v := requestValues{params: m.Params, attrs: attrs}
-	if _, static := resp.StaticBody(); static {
-		headers, err := resp.RenderHeaders(v, s.cfg.MaxRenderedBytes)
-		return mock.Rendered{Headers: headers}, err
-	}
-	return resp.Render(v, s.cfg.MaxRenderedBytes, buf)
+	return s.renderResponse(m.Mock.Response(), m.Params, attrs, buf)
 }
 
 // requestValues gives templates the matched path parameters and the

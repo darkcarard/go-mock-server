@@ -22,6 +22,7 @@ var (
 		MaxTemplateBytes:   65536,
 		MaxCriteria:        16,
 		MaxResponseHeaders: 32,
+		MaxAuthCredentials: 16,
 	}
 )
 
@@ -265,4 +266,112 @@ func TestRecord_Decode_InvalidRecordsFail(t *testing.T) {
 			}
 		})
 	}
+}
+
+// protectedDefs are definitions with every shape of auth block.
+func protectedDefs() map[string]mock.Definition {
+	bearer := jsonDef("default", "/orders/{id}")
+	bearer.Auth = &mock.AuthDefinition{
+		Scheme:      "bearer",
+		Credentials: []string{"t1", "t2"},
+		Unauthorized: &mock.ResponseDefinition{
+			StatusCode: 403,
+			Headers:    []mock.Header{{Name: "WWW-Authenticate", Value: `Bearer error="invalid_token"`}},
+			BodyKind:   mock.BodyJSON,
+			Body:       []byte(`{"order":"{{path.id}}"}`),
+		},
+	}
+	apiKey := jsonDef("default", "/keys")
+	apiKey.Auth = &mock.AuthDefinition{Scheme: "api_key", Header: strp("X-API-Key"), Credentials: []string{"k1"}}
+	text := jsonDef("default", "/text")
+	text.Auth = &mock.AuthDefinition{Scheme: "bearer", Credentials: []string{"t"}, Unauthorized: &mock.ResponseDefinition{
+		StatusCode: 401, Headers: []mock.Header{{Name: "Content-Type", Value: "text/plain"}}, BodyKind: mock.BodyText, Body: []byte("no"),
+	}}
+	noBody := jsonDef("default", "/empty")
+	noBody.Auth = &mock.AuthDefinition{Scheme: "bearer", Credentials: []string{"t"}, Unauthorized: &mock.ResponseDefinition{StatusCode: 401}}
+	return map[string]mock.Definition{
+		"bearer with JSON rejection": bearer,
+		"api_key":                    apiKey,
+		"text rejection":             text,
+		"rejection without body":     noBody,
+	}
+}
+
+// covers: AC-003
+func TestRecord_Auth_RoundTripSameMock(t *testing.T) {
+	for name, def := range protectedDefs() {
+		t.Run(name, func(t *testing.T) {
+			m := newMock(t, 7, def, t0)
+			got := roundTrip(t, m)
+			if !reflect.DeepEqual(got, m) {
+				t.Fatalf("round trip = %+v, want %+v", got, m)
+			}
+		})
+	}
+}
+
+// An unprotected mock's record has no auth member, so it reads like a
+// version 1 record.
+func TestRecord_Auth_AbsentWhenUnprotected(t *testing.T) {
+	data, err := encodeRecord(newMock(t, 1, jsonDef("default", "/x"), t0).Snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), `"auth"`) {
+		t.Fatalf("record %s has an auth member", data)
+	}
+	data, err = encodeRecord(newMock(t, 2, protectedDefs()["api_key"], t0).Snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `"auth":{"scheme":"api_key","header":"X-API-Key","credentials":["k1"]}`; !strings.Contains(string(data), want) {
+		t.Fatalf("record %s lacks %s", data, want)
+	}
+}
+
+func TestRecord_AuthMissingMembers_Fail(t *testing.T) {
+	data, err := encodeRecord(newMock(t, 1, protectedDefs()["bearer with JSON rejection"], t0).Snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := string(data)
+	for name, edit := range map[string][2]string{
+		"no scheme":              {`"scheme":"bearer",`, ``},
+		"no rejection status":    {`"status_code":403,`, ``},
+		"unknown member in auth": {`"scheme":"bearer",`, `"scheme":"bearer","extra":1,`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if !strings.Contains(valid, edit[0]) {
+				t.Fatalf("%q not in %s", edit[0], valid)
+			}
+			if _, err := decodeRecord([]byte(strings.Replace(valid, edit[0], edit[1], 1))); err == nil {
+				t.Fatal("decodeRecord() succeeded")
+			}
+		})
+	}
+
+	// The rejection's body kind is the last one in the record: the
+	// definition's own body_kind comes first.
+	rejectionKind := strings.LastIndex(valid, `"body_kind":"json"`)
+	t.Run("unknown rejection kind", func(t *testing.T) {
+		if rejectionKind < strings.Index(valid, `"unauthorized"`) {
+			t.Fatalf("no body_kind in the rejection of %s", valid)
+		}
+		edited := valid[:rejectionKind] + `"body_kind":"xml"` + valid[rejectionKind+len(`"body_kind":"json"`):]
+		_, err := decodeRecord([]byte(edited))
+		if err == nil || !strings.Contains(err.Error(), `unknown body kind "xml"`) {
+			t.Fatalf("decodeRecord() error = %v, want an unknown body kind \"xml\"", err)
+		}
+	})
+	t.Run("no rejection body kind", func(t *testing.T) {
+		const member = `"body_kind":"json",`
+		i := strings.LastIndex(valid, member)
+		if i < strings.Index(valid, `"unauthorized"`) {
+			t.Fatalf("no body_kind in the rejection of %s", valid)
+		}
+		_, err := decodeRecord([]byte(valid[:i] + valid[i+len(member):]))
+		if !errors.Is(err, errMissing) || !strings.Contains(err.Error(), "definition.auth.unauthorized.body_kind") {
+			t.Fatalf("decodeRecord() error = %v, want errMissing for definition.auth.unauthorized.body_kind", err)
+		}
+	})
 }

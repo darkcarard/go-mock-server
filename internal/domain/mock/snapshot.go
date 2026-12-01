@@ -36,6 +36,7 @@ func unlimitedLimits() Limits {
 		MaxTemplateBytes:   math.MaxInt,
 		MaxCriteria:        math.MaxInt,
 		MaxResponseHeaders: math.MaxInt,
+		MaxAuthCredentials: math.MaxInt,
 	}
 }
 
@@ -66,6 +67,9 @@ func (m *Mock) Snapshot() Snapshot {
 	}
 	if ttl, ok := m.TTLSeconds(); ok {
 		def.TTLSeconds = &ttl
+	}
+	if a, ok := m.Auth(); ok {
+		def.Auth = a.definition()
 	}
 	s := Snapshot{
 		ID:         m.id,
@@ -135,4 +139,22 @@ func checkSnapshotState(s Snapshot) error {
 		}
 	}
 	return nil
+}
+
+// definition returns the unvalidated block that parses back to a.
+func (a Auth) definition() *AuthDefinition {
+	def := &AuthDefinition{Scheme: a.scheme.String(), Credentials: a.Credentials()}
+	if a.scheme == AuthAPIKey {
+		h := a.header
+		def.Header = &h
+	}
+	if r, ok := a.Unauthorized(); ok {
+		def.Unauthorized = &ResponseDefinition{
+			StatusCode: r.StatusCode(),
+			Headers:    r.Headers(),
+			BodyKind:   r.BodyKind(),
+			Body:       r.Body(),
+		}
+	}
+	return def
 }

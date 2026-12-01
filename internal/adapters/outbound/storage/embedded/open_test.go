@@ -2,9 +2,11 @@ package embedded
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -127,8 +129,8 @@ func TestOpen_MissingDirectory_CreatesPrivateDirAndInitializedFile(t *testing.T)
 	if err != nil || info.Mode().Perm() != fileMode {
 		t.Fatalf("file mode = %v, %v; want %v", info.Mode().Perm(), err, os.FileMode(fileMode))
 	}
-	if v := storedVersion(t, dir); v != "1" {
-		t.Fatalf("format version = %q, want 1", v)
+	if v := storedVersion(t, dir); v != "2" {
+		t.Fatalf("format version = %q, want 2", v)
 	}
 }
 
@@ -145,8 +147,8 @@ func TestOpen_ExistingStoreOrEmptyFile_Opens(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if v := storedVersion(t, dir); v != "1" {
-			t.Fatalf("format version = %q, want 1", v)
+		if v := storedVersion(t, dir); v != "2" {
+			t.Fatalf("format version = %q, want 2", v)
 		}
 		if len(dirState(t, dir)) != len(before) {
 			t.Fatal("reopening added files")
@@ -162,8 +164,8 @@ func TestOpen_ExistingStoreOrEmptyFile_Opens(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if v := storedVersion(t, dir); v != "1" {
-			t.Fatalf("format version = %q, want 1", v)
+		if v := storedVersion(t, dir); v != "2" {
+			t.Fatalf("format version = %q, want 2", v)
 		}
 	})
 	t.Run("empty file", func(t *testing.T) {
@@ -176,8 +178,8 @@ func TestOpen_ExistingStoreOrEmptyFile_Opens(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if v := storedVersion(t, dir); v != "1" {
-			t.Fatalf("format version = %q, want 1", v)
+		if v := storedVersion(t, dir); v != "2" {
+			t.Fatalf("format version = %q, want 2", v)
 		}
 	})
 }
@@ -230,7 +232,7 @@ func TestOpen_DirectoryInUse_ErrInUseAndFirstKeepsWorking(t *testing.T) {
 	if want := `data directory "` + dir + `" is in use by another mockserver process`; err.Error() != want {
 		t.Fatalf("error = %q, want %q", err, want)
 	}
-	if err := first.db.View(func(tx *bolt.Tx) error { return checkFormat(tx) }); err != nil {
+	if err := first.db.View(func(tx *bolt.Tx) error { _, err := checkFormat(tx); return err }); err != nil {
 		t.Fatalf("the first store no longer reads: %v", err)
 	}
 	if err := first.Close(); err != nil {
@@ -321,16 +323,16 @@ func writeFile(t *testing.T, path string, data []byte) {
 // covers: FR-006, AC-017
 func TestOpen_NewerFormatVersion_UnsupportedAndFilesUnchanged(t *testing.T) {
 	dir := t.TempDir()
-	writeBolt(t, dir, putMeta("2", true))
+	writeBolt(t, dir, putMeta("3", true))
 	before := dirState(t, dir)
 
 	_, err := Open(dir)
 
 	var ve *UnsupportedVersionError
-	if !errors.As(err, &ve) || ve.Found != "2" || !slices.Equal(ve.Supported, []int{1}) {
-		t.Fatalf("Open() error = %v, want an *UnsupportedVersionError for version 2", err)
+	if !errors.As(err, &ve) || ve.Found != "3" || !slices.Equal(ve.Supported, []int{1, 2}) {
+		t.Fatalf("Open() error = %v, want an *UnsupportedVersionError for version 3", err)
 	}
-	if want := `data directory "` + dir + `": storage format version 2 is not supported (supported: 1)`; err.Error() != want {
+	if want := `data directory "` + dir + `": storage format version 3 is not supported (supported: 1, 2)`; err.Error() != want {
 		t.Fatalf("error = %q, want %q", err, want)
 	}
 	assertDirUnchanged(t, dir, before)
@@ -346,4 +348,49 @@ func TestOpen_CloseTwice_NoError(t *testing.T) {
 	if err := r.Close(); err != nil {
 		t.Fatalf("second Close() error = %v", err)
 	}
+}
+
+// A version 1 store, written before auth existed, is upgraded to version 2
+// on open and its records load unchanged (data-plane-auth ADR-004).
+//
+// covers: AC-003
+func TestOpen_Version1Store_UpgradedToVersion2AndRecordsRead(t *testing.T) {
+	dir := t.TempDir()
+	m := newMock(t, 1, jsonDef("default", "/old"), t0)
+	data, err := encodeRecord(m.Snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeBolt(t, dir, func(tx *bolt.Tx) error {
+		if err := putMeta("1", true)(tx); err != nil {
+			return err
+		}
+		return tx.Bucket(bucketMocks).Put([]byte(m.ID()), data)
+	})
+
+	r := mustOpen(t, dir)
+	n, err := r.Load(context.Background())
+	if err != nil || n != 1 {
+		t.Fatalf("Load() = %d, %v; want 1 mock", n, err)
+	}
+	if got, err := r.Get(context.Background(), m.ID()); err != nil || !reflect.DeepEqual(got, m) {
+		t.Fatalf("Get() = %+v, %v; want the stored mock", got, err)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if v := storedVersion(t, dir); v != "2" {
+		t.Fatalf("format version = %q, want 2", v)
+	}
+}
+
+// A version 2 store is opened without being written.
+func TestOpen_Version2Store_OpenedUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	writeBolt(t, dir, putMeta("2", true))
+	before := dirState(t, dir)
+	if err := mustOpen(t, dir).Close(); err != nil {
+		t.Fatal(err)
+	}
+	assertDirUnchanged(t, dir, before)
 }

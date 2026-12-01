@@ -198,3 +198,48 @@ func TestFromSnapshot_InconsistentState_ErrInvalidSnapshot(t *testing.T) {
 		})
 	}
 }
+
+// covers: data-plane-auth/FR-001
+func TestSnapshot_ProtectedMocks_RoundTrip(t *testing.T) {
+	apiKey := validDefinition()
+	apiKey.Auth = &AuthDefinition{Scheme: "api_key", Header: strPtr("X-API-Key"), Credentials: []string{"k1"}}
+	for name, def := range map[string]Definition{
+		"bearer with rejection": protectedDefinition(),
+		"api_key":               apiKey,
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, err := New(testID, testOwner, def, t0, authLimits)
+			if err != nil {
+				t.Fatalf("New() error = %v", err)
+			}
+			got, err := FromSnapshot(m.Snapshot())
+			if err != nil {
+				t.Fatalf("FromSnapshot() error = %v", err)
+			}
+			if !reflect.DeepEqual(got, m) {
+				t.Fatalf("FromSnapshot(m.Snapshot()) = %+v, want %+v", got, m)
+			}
+		})
+	}
+}
+
+// A mock stored with more credentials than a later, lower maximum still
+// loads, because FromSnapshot validates against no maximums
+// (unlimitedLimits); only an update applies the current limit.
+func TestFromSnapshot_StoredCredentialsBeyondCurrentMaximum_StillLoad(t *testing.T) {
+	def := validDefinition()
+	def.Auth = &AuthDefinition{Scheme: "bearer", Credentials: []string{"a", "b", "c"}}
+	lim := authLimits
+	lim.MaxAuthCredentials = 3
+	m, err := New(testID, testOwner, def, t0, lim)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if _, err := FromSnapshot(m.Snapshot()); err != nil {
+		t.Fatalf("FromSnapshot() error = %v", err)
+	}
+	lim.MaxAuthCredentials = 2
+	if _, err := m.Replace(def, at(11, 0, 0), lim); err == nil {
+		t.Fatal("Replace() under a lower limit succeeded")
+	}
+}

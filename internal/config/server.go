@@ -37,6 +37,9 @@ const (
 	// EnvPurgeInterval is the time between background purge passes, in
 	// seconds (embedded-storage FR-008).
 	EnvPurgeInterval = "MOCKSERVER_PURGE_INTERVAL_SECONDS"
+	// EnvMaxAuthCredentials caps the credentials of one auth block
+	// (data-plane-auth FR-004).
+	EnvMaxAuthCredentials = "MOCKSERVER_MAX_AUTH_CREDENTIALS"
 )
 
 // Storage is a storage mode (embedded-storage FR-004).
@@ -68,6 +71,9 @@ const (
 	DefaultStorage            = StorageEmbedded
 	DefaultDataDir            = "./data"
 	DefaultPurgeSeconds       = 60
+	// DefaultMaxAuthCredentials is the default credential maximum of an
+	// auth block (data-plane-auth FR-004).
+	DefaultMaxAuthCredentials = 16
 )
 
 // Bounds of the no-match status (mock-engine FR-008).
@@ -136,6 +142,7 @@ func LoadServer(lookupEnv func(string) (string, bool)) (Server, error) {
 			MaxTemplateBytes:   int(l.positive(EnvMaxTemplateBytes, DefaultMaxTemplateBytes, math.MaxInt)),
 			MaxCriteria:        int(l.positive(EnvMaxCriteria, DefaultMaxCriteria, math.MaxInt)),
 			MaxResponseHeaders: int(l.positive(EnvMaxResponseHeaders, DefaultMaxResponseHeaders, math.MaxInt)),
+			MaxAuthCredentials: int(l.positive(EnvMaxAuthCredentials, DefaultMaxAuthCredentials, math.MaxInt)),
 		},
 		Retention:        time.Duration(l.positive(EnvDeletedRetention, DefaultRetentionSeconds, math.MaxInt64/int64(time.Second))) * time.Second,
 		MaxRenderedBytes: int(l.positive(EnvMaxRenderedBytes, DefaultMaxRenderedBytes, math.MaxInt)),

@@ -1,6 +1,6 @@
 # Go Mock Server
 
-A mock server for HTTP/REST APIs. You register mocks through an authenticated Admin API, and a separate Data Plane listener answers requests with them: path parameters, header and query matching, templated JSON or text responses, and fixed or random delays. Mocks are stored on disk by default, so they survive restarts.
+A mock server for HTTP/REST APIs. You register mocks through an authenticated Admin API, and a separate Data Plane listener answers requests with them: path parameters, header and query matching, templated JSON or text responses, fixed or random delays, and optional Bearer or API key authentication. Mocks are stored on disk by default, so they survive restarts.
 
 - **Two listeners.** The Admin API (Control Plane) and the mocked endpoints (Data Plane) run on separate addresses, both on loopback by default.
 - **Secure Admin API.** Every Admin request needs an API key. Mocks have owners, roles decide who may change them, and locked mocks cannot be changed until they are unlocked.
@@ -114,6 +114,7 @@ Each key must be unique. An identity may have several keys, for example to rotat
 | `MOCKSERVER_MAX_CRITERIA` | `16` | Header plus query match criteria of one mock. |
 | `MOCKSERVER_MAX_RESPONSE_HEADERS` | `32` | Response headers of one mock. |
 | `MOCKSERVER_MAX_RENDERED_BYTES` | `1048576` | Rendered body plus rendered header values of one response. |
+| `MOCKSERVER_MAX_AUTH_CREDENTIALS` | `16` | Accepted credentials in the `auth` block of one mock. |
 
 Limits apply when a mock is created or updated. A stored mock still loads after a limit is lowered.
 
@@ -196,6 +197,49 @@ Only active mocks answer. A mock is active when it is neither deleted nor expire
 
 Two mocks with the same namespace, method, normalized path and criteria are duplicates. Registering the second one returns `409 mock_duplicate`. A registration that would let one request match two mocks with equal precedence returns `409 mock_ambiguous`.
 
+### Authentication
+
+A mock can require a credential, to simulate a protected API. Add an `auth` block with one scheme and the credentials it accepts:
+
+```json
+{
+  "method": "GET",
+  "path": "/orders",
+  "response": {"status_code": 200, "body": {"orders": []}},
+  "auth": {"scheme": "bearer", "credentials": ["test-token", "other-token"]}
+}
+```
+
+```json
+"auth": {"scheme": "api_key", "header": "X-API-Key", "credentials": ["key-1"]}
+```
+
+| Field | Rules |
+|---|---|
+| `scheme` | `bearer`: the request needs `Authorization: Bearer <token>`. The word `Bearer` is case-insensitive; the token is compared exactly. `api_key`: the request needs the header named by `header`. |
+| `header` | Required with `api_key`, not allowed with `bearer`. A header name other than `Authorization` and `X-Mock-Namespace`. |
+| `credentials` | 1 to `MOCKSERVER_MAX_AUTH_CREDENTIALS` accepted values, each 1 to 256 visible ASCII characters without spaces. Any one of them is accepted. |
+| `unauthorized_response` | Optional. The response sent when the credential is missing or wrong, with the fields and template rules of `response` and a status from 400 to 599. |
+
+- **Only the first value counts.** As for match criteria, only the first `Authorization` or API key header value of a request is checked.
+- **Default rejection.** Without `unauthorized_response`, a request without an accepted credential gets `401` with the JSON body `{"error":{"code":"unauthorized","message":"...","mock_id":"..."}}`, `Cache-Control: no-store`, and `WWW-Authenticate: Bearer realm="mockserver"` or `ApiKey header="<header>"`. The presented credential is never repeated.
+- **Custom rejection.** To imitate a provider's error format, declare it:
+
+  ```json
+  "unauthorized_response": {
+    "status_code": 401,
+    "headers": [{"name": "WWW-Authenticate", "value": "Bearer error=\"invalid_token\""}],
+    "body": {"message": "request {{header.X-Request-Id | default:'none'}} is not authorized"}
+  }
+  ```
+
+  It is rendered like a response and carries only the headers it declares.
+- **Checked after matching.** The mock that answers is chosen first, by the rules above; authentication does not take part in them. A request that matches a protected `/users/me` without a credential gets its rejection, never the response of a `/users/{id}` mock. Two mocks that differ only in `auth` are duplicates.
+- **No delay on rejection.** A rejection is sent at once. The mock's delay applies only to accepted requests.
+- **Logs.** The Data Plane log records a rejected request with the outcome `unauthorized`. Credentials and `Authorization` values are never logged.
+
+> **The credentials are test fixtures, not secrets.** They are stored with the mock and returned by the Admin API to every authenticated identity, so that a mock read can be sent back as an update. Never use real tokens or keys.
+
 ## Admin API
 
 Every endpoint requires `Authorization: Bearer <key>`, including reads. Request bodies must be `application/json`, and unknown fields are rejected.
@@ -241,6 +285,7 @@ Every endpoint requires `Authorization: Bearer <key>`, including reads. Request 
 - **Responses the server generates.** These are JSON, with `Cache-Control: no-store`:
   - **No match:** `404 no_mock_matched`, or the status set with `MOCKSERVER_NO_MATCH_STATUS`.
   - **Render failures:** `500 render_failed` or `500 response_too_large`, sent at once, without the mock's delay.
+  - **Authentication:** `401 unauthorized` for a protected mock without an accepted credential and without a custom rejection (see [Authentication](#authentication)).
   - **Invalid namespace header:** `400 invalid_namespace`.
 - **Health.**
   - `GET /_mockserver/healthz` answers `200` while the process runs.

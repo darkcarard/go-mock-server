@@ -35,6 +35,16 @@ type mockRequest struct {
 	MinDelayMs *int64          `json:"min_delay_ms"`
 	MaxDelayMs *int64          `json:"max_delay_ms"`
 	TTLSeconds *int64          `json:"ttl_seconds"`
+	Auth       *authRequest    `json:"auth"`
+}
+
+// authRequest is the request representation of a mock's auth block
+// (data-plane-auth FR-001); null means absent.
+type authRequest struct {
+	Scheme               string           `json:"scheme"`
+	Header               *string          `json:"header"`
+	Credentials          []nonNullString  `json:"credentials"`
+	UnauthorizedResponse *responseRequest `json:"unauthorized_response"`
 }
 
 // errNullValue reports a null where a string is required: a criterion value
@@ -83,44 +93,79 @@ type responseRequest struct {
 // check here is the body/body_text conflict (ADR-009); every other rule is
 // domain validation, which runs after authorization.
 func (r *mockRequest) definition() (mock.Definition, error) {
+	resp, err := r.Response.definition("response", "body", "")
+	if err != nil {
+		return mock.Definition{}, err
+	}
 	def := mock.Definition{
 		Namespace:       r.Namespace,
 		Method:          r.Method,
 		Path:            r.Path,
 		Headers:         criteria(r.Match.Headers),
 		Query:           criteria(r.Match.Query),
-		StatusCode:      r.Response.StatusCode,
-		ResponseHeaders: make([]mock.Header, len(r.Response.Headers)),
+		StatusCode:      resp.StatusCode,
+		ResponseHeaders: resp.Headers,
+		BodyKind:        resp.BodyKind,
+		Body:            resp.Body,
 		DelayMs:         r.DelayMs,
 		MinDelayMs:      r.MinDelayMs,
 		MaxDelayMs:      r.MaxDelayMs,
 		TTLSeconds:      r.TTLSeconds,
 	}
-	for i, h := range r.Response.Headers {
+	if a := r.Auth; a != nil {
+		def.Auth = &mock.AuthDefinition{Scheme: a.Scheme, Header: a.Header}
+		for _, c := range a.Credentials {
+			def.Auth.Credentials = append(def.Auth.Credentials, string(c))
+		}
+		if u := a.UnauthorizedResponse; u != nil {
+			// A body/body_text conflict here is reported on "auth", the
+			// field of every auth problem (data-plane-auth FR-004).
+			rd, err := u.definition("auth.unauthorized_response", "auth", "unauthorized_response: ")
+			if err != nil {
+				return mock.Definition{}, err
+			}
+			def.Auth.Unauthorized = &rd
+		}
+	}
+	return def, nil
+}
+
+// definition maps a response representation to an unvalidated response.
+// path names the member in malformed_request details; conflictField is the
+// field a body/body_text conflict is reported on, and reasonPrefix is put
+// before its reason.
+// field a body/body_text conflict is reported on.
+func (r *responseRequest) definition(path, conflictField, reasonPrefix string) (mock.ResponseDefinition, error) {
+	def := mock.ResponseDefinition{
+		StatusCode: r.StatusCode,
+		Headers:    make([]mock.Header, len(r.Headers)),
+	}
+	for i, h := range r.Headers {
 		if h == nil {
-			return mock.Definition{}, &RequestError{
+			return mock.ResponseDefinition{}, &RequestError{
 				Kind:   errMalformedRequest,
-				Detail: "response.headers[" + strconv.Itoa(i) + "] must not be null",
+				Detail: path + ".headers[" + strconv.Itoa(i) + "] must not be null",
 			}
 		}
-		def.ResponseHeaders[i] = mock.Header{Name: string(h.Name), Value: string(h.Value)}
+		def.Headers[i] = mock.Header{Name: string(h.Name), Value: string(h.Value)}
 	}
 
-	hasJSON := len(r.Response.Body) > 0 && r.Response.Body.Kind() != 'n'
+	hasJSON := len(r.Body) > 0 && r.Body.Kind() != 'n'
 	switch {
-	case hasJSON && r.Response.BodyText != nil:
-		return mock.Definition{}, &mock.ValidationError{Fields: []mock.FieldError{{
-			Field:  "body",
-			Reason: "use either body or body_text, not both",
+	case hasJSON && r.BodyText != nil:
+		reason := reasonPrefix + "use either body or body_text, not both"
+		return mock.ResponseDefinition{}, &mock.ValidationError{Fields: []mock.FieldError{{
+			Field:  conflictField,
+			Reason: reason,
 		}}}
 	case hasJSON:
-		body := r.Response.Body.Clone()
+		body := r.Body.Clone()
 		if err := body.Compact(); err != nil {
-			return mock.Definition{}, &RequestError{Kind: errMalformedRequest, Detail: "response.body is not valid JSON"}
+			return mock.ResponseDefinition{}, &RequestError{Kind: errMalformedRequest, Detail: path + ".body is not valid JSON"}
 		}
 		def.BodyKind, def.Body = mock.BodyJSON, body
-	case r.Response.BodyText != nil:
-		def.BodyKind, def.Body = mock.BodyText, []byte(*r.Response.BodyText)
+	case r.BodyText != nil:
+		def.BodyKind, def.Body = mock.BodyText, []byte(*r.BodyText)
 	}
 	return def, nil
 }
@@ -157,6 +202,17 @@ type mockResponse struct {
 	MinDelayMs *int64           `json:"min_delay_ms,omitempty"`
 	MaxDelayMs *int64           `json:"max_delay_ms,omitempty"`
 	TTLSeconds *int64           `json:"ttl_seconds,omitempty"`
+	Auth       *authResponse    `json:"auth,omitempty"`
+}
+
+// authResponse is the response representation of a mock's auth block, as
+// registered (data-plane-auth FR-001, ADR-005): the credentials are
+// returned to any authenticated identity, as test fixtures.
+type authResponse struct {
+	Scheme               string            `json:"scheme"`
+	Header               *string           `json:"header,omitempty"`
+	Credentials          []string          `json:"credentials"`
+	UnauthorizedResponse *responseResponse `json:"unauthorized_response,omitempty"`
 }
 
 type responseResponse struct {
@@ -168,7 +224,6 @@ type responseResponse struct {
 
 // toMockResponse builds the representation of m.
 func toMockResponse(m *mock.Mock) mockResponse {
-	resp := m.Response()
 	out := mockResponse{
 		ID:        string(m.ID()),
 		OwnerID:   string(m.Owner()),
@@ -182,10 +237,7 @@ func toMockResponse(m *mock.Mock) mockResponse {
 			Headers: criteriaMap(m.Criteria().Headers()),
 			Query:   criteriaMap(m.Criteria().Query()),
 		},
-		Response: responseResponse{
-			StatusCode: resp.StatusCode(),
-			Headers:    make([]headerDTO, 0, len(resp.Headers())),
-		},
+		Response: toResponseResponse(m.Response()),
 	}
 	if at, ok := m.ExpiresAt(); ok {
 		out.ExpiresAt = ptr(timestamp(at))
@@ -195,15 +247,6 @@ func toMockResponse(m *mock.Mock) mockResponse {
 		out.DeletedBy = ptr(string(d.By))
 		out.PurgeAt = ptr(timestamp(d.PurgeAt))
 	}
-	for _, h := range resp.Headers() {
-		out.Response.Headers = append(out.Response.Headers, headerDTO{Name: nonNullString(h.Name), Value: nonNullString(h.Value)})
-	}
-	switch resp.BodyKind() {
-	case mock.BodyJSON:
-		out.Response.Body = jsontext.Value(resp.Body())
-	case mock.BodyText:
-		out.Response.BodyText = ptr(string(resp.Body()))
-	}
 	switch d := m.Delay(); d.Kind() {
 	case mock.DelayFixed:
 		out.DelayMs = ptr(d.MinMs())
@@ -212,6 +255,33 @@ func toMockResponse(m *mock.Mock) mockResponse {
 	}
 	if ttl, ok := m.TTLSeconds(); ok {
 		out.TTLSeconds = ptr(ttl)
+	}
+	if a, ok := m.Auth(); ok {
+		out.Auth = &authResponse{Scheme: a.Scheme().String(), Credentials: a.Credentials()}
+		if a.Scheme() == mock.AuthAPIKey {
+			out.Auth.Header = ptr(a.Header())
+		}
+		if u, ok := a.Unauthorized(); ok {
+			out.Auth.UnauthorizedResponse = ptr(toResponseResponse(u))
+		}
+	}
+	return out
+}
+
+// toResponseResponse builds the representation of a response.
+func toResponseResponse(resp mock.Response) responseResponse {
+	out := responseResponse{
+		StatusCode: resp.StatusCode(),
+		Headers:    make([]headerDTO, 0, len(resp.Headers())),
+	}
+	for _, h := range resp.Headers() {
+		out.Headers = append(out.Headers, headerDTO{Name: nonNullString(h.Name), Value: nonNullString(h.Value)})
+	}
+	switch resp.BodyKind() {
+	case mock.BodyJSON:
+		out.Body = jsontext.Value(resp.Body())
+	case mock.BodyText:
+		out.BodyText = ptr(string(resp.Body()))
 	}
 	return out
 }

@@ -1321,3 +1321,37 @@ func TestService_NilIndex_WritesSucceed(t *testing.T) {
 		t.Fatalf("CreateMock() with no index error = %v", err)
 	}
 }
+
+// Authentication is not part of the signature: a definition that differs
+// from an active mock only in its auth block is a duplicate, in both
+// directions.
+//
+// covers: data-plane-auth/AC-022
+func TestCreateMock_AuthOnlyDifference_ReturnsConflict(t *testing.T) {
+	lim := testLimits
+	lim.MaxAuthCredentials = 16
+	protected := func(ns string) mock.Definition {
+		d := def(ns, "/orders")
+		d.Auth = &mock.AuthDefinition{Scheme: "bearer", Credentials: []string{"t1"}}
+		return d
+	}
+
+	t.Run("protected after unprotected", func(t *testing.T) {
+		f := newFixtureWithLimits(t, lim)
+		existing := f.mustCreate(t, alice, def("team-a", "/orders"))
+		_, err := f.svc.CreateMock(context.Background(), bob, protected("team-a"))
+		assertConflict(t, err, mock.ErrMockAlreadyExists, existing.ID())
+		if n := f.activeCount(t); n != 1 {
+			t.Errorf("%d active mocks, want 1", n)
+		}
+	})
+	t.Run("unprotected after protected", func(t *testing.T) {
+		f := newFixtureWithLimits(t, lim)
+		existing := f.mustCreate(t, alice, protected("team-a"))
+		_, err := f.svc.CreateMock(context.Background(), bob, def("team-a", "/orders"))
+		assertConflict(t, err, mock.ErrMockAlreadyExists, existing.ID())
+		if n := f.activeCount(t); n != 1 {
+			t.Errorf("%d active mocks, want 1", n)
+		}
+	})
+}

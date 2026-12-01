@@ -442,3 +442,28 @@ func TestStorage_Restart_DefaultsKeptAndRendersUnchanged(t *testing.T) {
 	}
 	s.p.stop(t)
 }
+
+// covers: data-plane-auth/AC-003
+func TestStorage_Restart_AuthKeptAndStillRejects(t *testing.T) {
+	dir := t.TempDir()
+	s := startServed(t, onDir(dir))
+	id := s.create(t, bobIntKey, `{"method":"GET","path":"/keys",
+		"response":{"status_code":200,"body":{"ok":true}},
+		"auth":{"scheme":"api_key","header":"X-API-Key","credentials":["k1"],
+			"unauthorized_response":{"status_code":401,"headers":[{"name":"Content-Type","value":"text/plain"}],"body_text":"denied"}}}`)
+	_, before, _ := s.admin.call(bobIntKey, http.MethodGet, "/admin/v1/mocks/"+id, "")
+	s.p.stop(t)
+
+	s = startServed(t, onDir(dir))
+	_, after, _ := s.admin.call(bobIntKey, http.MethodGet, "/admin/v1/mocks/"+id, "")
+	if string(after["auth"]) != string(before["auth"]) || len(after["auth"]) == 0 {
+		t.Fatalf("auth after restart = %s, before %s", after["auth"], before["auth"])
+	}
+	if resp, body := s.data.getWith("/keys", nil); resp.StatusCode != http.StatusUnauthorized || body != "denied" {
+		t.Fatalf("without a key after restart: %d %s, want 401 denied", resp.StatusCode, body)
+	}
+	if resp, body := s.data.getWith("/keys", map[string]string{"X-API-Key": "k1"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("with the key after restart: %d %s, want 200", resp.StatusCode, body)
+	}
+	s.p.stop(t)
+}

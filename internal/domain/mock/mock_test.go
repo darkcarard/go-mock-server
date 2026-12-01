@@ -471,3 +471,74 @@ func TestNew_InvalidPath_SkipsPathParameterCheck(t *testing.T) {
 		t.Fatalf("fields = %v, want only path", got)
 	}
 }
+
+// protectedDefinition is validDefinition with a bearer auth block and a
+// custom rejection that uses a path parameter.
+func protectedDefinition() Definition {
+	def := validDefinition()
+	def.Auth = &AuthDefinition{
+		Scheme:      "bearer",
+		Credentials: []string{"t1", "t2"},
+		Unauthorized: &ResponseDefinition{
+			StatusCode: 401,
+			Headers:    []Header{{Name: "WWW-Authenticate", Value: `Bearer error="invalid_token"`}},
+			BodyKind:   BodyJSON,
+			Body:       []byte(`{"user":"{{path.user_id}}"}`),
+		},
+	}
+	return def
+}
+
+// covers: data-plane-auth/FR-001
+func TestNew_Auth_CarriedAndDroppedByReplace(t *testing.T) {
+	def := protectedDefinition()
+	m, err := New(testID, testOwner, def, t0, authLimits)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	a, ok := m.Auth()
+	if !ok || a.Scheme() != AuthBearer || !reflect.DeepEqual(a.Credentials(), []string{"t1", "t2"}) {
+		t.Fatalf("Auth() = %+v, %v", a, ok)
+	}
+	def.Auth.Credentials[0] = "changed"
+	if a, _ := m.Auth(); a.Credentials()[0] != "t1" {
+		t.Fatalf("auth changed with its definition: %v", a.Credentials())
+	}
+
+	replaced, err := m.Replace(validDefinition(), at(11, 0, 0), authLimits)
+	if err != nil {
+		t.Fatalf("Replace() error = %v", err)
+	}
+	if _, ok := replaced.Auth(); ok {
+		t.Fatal("a replacement without auth is still protected")
+	}
+	if _, ok := mustNew(t, validDefinition(), t0).Auth(); ok {
+		t.Fatal("a mock without auth is protected")
+	}
+}
+
+// covers: data-plane-auth/AC-013
+func TestNew_InvalidAuthAndStatus_ReportsBoth(t *testing.T) {
+	def := validDefinition()
+	def.StatusCode = 600
+	def.Auth = &AuthDefinition{Scheme: "basic", Credentials: []string{"t"}}
+
+	m, err := New(testID, testOwner, def, t0, authLimits)
+	if m != nil {
+		t.Fatal("New() returned a mock on error")
+	}
+	if got := errorFields(t, err); !reflect.DeepEqual(got, []string{"status_code", "auth"}) {
+		t.Fatalf("error fields = %v, want [status_code auth]", got)
+	}
+}
+
+// The rejection's templates are checked against the mock path's
+// parameters.
+func TestNew_AuthRejectionUnknownPathParameter_RejectedOnAuth(t *testing.T) {
+	def := protectedDefinition()
+	def.Auth.Unauthorized.Body = []byte(`{"user":"{{path.user}}"}`)
+	_, err := New(testID, testOwner, def, t0, authLimits)
+	if got := errorFields(t, err); !reflect.DeepEqual(got, []string{"auth"}) {
+		t.Fatalf("error fields = %v, want [auth]", got)
+	}
+}

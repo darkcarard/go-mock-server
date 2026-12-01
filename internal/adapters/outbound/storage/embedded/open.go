@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -57,8 +58,10 @@ type Repository struct {
 }
 
 // Open prepares the store in dir. It creates dir (mode 0700) when missing,
-// and creates and initializes mocks.db (mode 0600, format version 1) when
-// missing, empty or without any bucket (none of these holds data). An
+// and creates and initializes mocks.db (mode 0600) at the current format
+// version when it is missing, empty or without any bucket (none of these
+// holds data). A file at version 1 is upgraded to the current
+// version in one transaction, after the check (data-plane-auth ADR-004). An
 // existing file is first opened read-only and checked
 // for a readable meta bucket and a supported format version, and only then
 // opened for writing, so damaged or newer data is never modified
@@ -116,7 +119,8 @@ func validate(path string) error {
 		if noBuckets(tx) {
 			return nil // initialized by Open, as a new file
 		}
-		return checkFormat(tx)
+		_, err = checkFormat(tx)
+		return err
 	})
 }
 
@@ -128,28 +132,40 @@ func noBuckets(tx *bolt.Tx) bool {
 	return k == nil
 }
 
-// prepare checks the format of an initialized file without writing to it,
-// and initializes a new one.
+// prepare checks the format of an initialized file, upgrading the version
+// marker of an older readable version, and initializes a new one.
 func prepare(db *bolt.DB) error {
 	var initialized bool
+	version := 0
 	err := db.View(func(tx *bolt.Tx) error {
 		if initialized = tx.Bucket(bucketMeta) != nil; initialized {
-			return checkFormat(tx)
+			var err error
+			version, err = checkFormat(tx)
+			return err
 		}
 		return nil
 	})
-	if err != nil || initialized {
+	switch {
+	case err != nil:
 		return err
+	case initialized && version == formatVersion:
+		return nil
 	}
 	return db.Update(initialize)
 }
 
-// initialize creates the buckets and the format version of a new file, and
-// checks them again on an existing one (another process may have created
-// the file between validate and this open).
+// initialize creates the buckets and the format version of a new file. On
+// an existing one it checks them again (another process may have created
+// the file between validate and this open) and raises an older readable
+// version to the current one: version 1 records are valid version 2
+// records, so only the marker changes (data-plane-auth ADR-004).
 func initialize(tx *bolt.Tx) error {
-	if tx.Bucket(bucketMeta) != nil {
-		return checkFormat(tx)
+	if meta := tx.Bucket(bucketMeta); meta != nil {
+		v, err := checkFormat(tx)
+		if err != nil || v == formatVersion {
+			return err
+		}
+		return meta.Put(keyFormatVers, []byte(strconv.Itoa(formatVersion)))
 	}
 	if tx.Bucket(bucketMocks) != nil {
 		return fmt.Errorf("%w: bucket %q without bucket %q", ErrUnreadable, bucketMocks, bucketMeta)
@@ -166,27 +182,27 @@ func initialize(tx *bolt.Tx) error {
 }
 
 // checkFormat checks that both buckets exist and that the stored format
-// version is one this server reads.
-func checkFormat(tx *bolt.Tx) error {
+// version is one this server reads, and returns that version.
+func checkFormat(tx *bolt.Tx) (int, error) {
 	meta := tx.Bucket(bucketMeta)
 	if meta == nil {
-		return fmt.Errorf("%w: bucket %q is missing", ErrUnreadable, bucketMeta)
+		return 0, fmt.Errorf("%w: bucket %q is missing", ErrUnreadable, bucketMeta)
 	}
 	raw := meta.Get(keyFormatVers)
 	if raw == nil {
-		return fmt.Errorf("%w: the format version is missing", ErrUnreadable)
+		return 0, fmt.Errorf("%w: the format version is missing", ErrUnreadable)
 	}
 	v, err := strconv.Atoi(string(raw))
 	if err != nil || v < 1 {
-		return fmt.Errorf("%w: invalid format version %q", ErrUnreadable, raw)
+		return 0, fmt.Errorf("%w: invalid format version %q", ErrUnreadable, raw)
 	}
-	if v != formatVersion {
-		return &UnsupportedVersionError{Found: string(raw), Supported: []int{formatVersion}}
+	if !slices.Contains(readableVersions, v) {
+		return 0, &UnsupportedVersionError{Found: string(raw), Supported: slices.Clone(readableVersions)}
 	}
 	if tx.Bucket(bucketMocks) == nil {
-		return fmt.Errorf("%w: bucket %q is missing", ErrUnreadable, bucketMocks)
+		return 0, fmt.Errorf("%w: bucket %q is missing", ErrUnreadable, bucketMocks)
 	}
-	return nil
+	return v, nil
 }
 
 // openErr classifies an error of bolt.Open: a lock timeout means another

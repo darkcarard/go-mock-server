@@ -115,3 +115,18 @@ func TestComputeSignature_SeparatorsInPath_DoNotCollide(t *testing.T) {
 		t.Fatalf("a path forged a criterion: %q", a)
 	}
 }
+
+// covers: data-plane-auth/AC-022
+func TestSignature_AuthOnlyDifference_Equal(t *testing.T) {
+	plain, err := New(testID, testOwner, validDefinition(), t0, authLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	protected, err := New(otherID, testOwner, protectedDefinition(), t0, authLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain.Signature() != protected.Signature() {
+		t.Fatalf("signatures differ: %q and %q", plain.Signature(), protected.Signature())
+	}
+}

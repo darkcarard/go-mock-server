@@ -34,4 +34,30 @@ type Definition struct {
 	// TTLSeconds makes the mock expire that many seconds after its creation
 	// or last update; nil means it never expires.
 	TTLSeconds *int64
+
+	// Auth protects the mock with a credential (data-plane-auth); nil
+	// means the mock is unprotected.
+	Auth *AuthDefinition
+}
+
+// AuthDefinition is the unvalidated auth block of a Definition.
+type AuthDefinition struct {
+	// Scheme is "bearer" or "api_key".
+	Scheme string
+	// Header names the API key header; nil when absent.
+	Header *string
+	// Credentials are the accepted tokens or keys.
+	Credentials []string
+	// Unauthorized is the custom rejection response; nil means the default
+	// rejection.
+	Unauthorized *ResponseDefinition
+}
+
+// ResponseDefinition is an unvalidated response: the fields ParseResponse
+// takes, grouped.
+type ResponseDefinition struct {
+	StatusCode int
+	Headers    []Header
+	BodyKind   BodyKind
+	Body       []byte
 }

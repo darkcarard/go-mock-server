@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ import (
 	"github.com/darkcarard/go-mock-server/internal/ports"
 )
 
-var testAPILimits = mock.Limits{MaxDelayMs: 30000, MaxTTLSeconds: 86400, MaxTemplateBytes: 1024, MaxCriteria: 16, MaxResponseHeaders: 32}
+var testAPILimits = mock.Limits{MaxDelayMs: 30000, MaxTTLSeconds: 86400, MaxTemplateBytes: 1024, MaxCriteria: 16, MaxResponseHeaders: 32, MaxAuthCredentials: 16}
 
 func minimalMock(path string) string {
 	return `{"method":"GET","path":"` + path + `","response":{"status_code":200,"body":{"ok":true}}}`
@@ -767,5 +768,67 @@ func TestUpdateMock_ReservedPath_400InvalidMockAndMockUnchanged(t *testing.T) {
 				t.Fatalf("path after the rejected update = %s, want /items", got)
 			}
 		})
+	}
+}
+
+const protectedMockBody = `{"method":"GET","path":"/orders","response":{"status_code":200,"body":{"ok":true}},
+	"auth":{"scheme":"bearer","credentials":["t1","t2"]}}`
+
+// covers: AC-001
+func TestCreateHandler_Auth_201AndReadReturnsItUnchanged(t *testing.T) {
+	a := newAPI(t)
+	created := a.create(t, bobKey, protectedMockBody)
+	want := `{"scheme":"bearer","credentials":["t1","t2"]}`
+	if got := string(created["auth"]); got != want {
+		t.Fatalf("created auth = %s, want %s", got, want)
+	}
+	if got := string(a.get(t, str(t, created["id"]))["auth"]); got != want {
+		t.Fatalf("read auth = %s, want %s", got, want)
+	}
+}
+
+// covers: AC-002
+func TestUpdateHandler_AuthReadRepresentationSentBack_AcceptedAndUnchanged(t *testing.T) {
+	a := newAPI(t)
+	body := `{"method":"GET","path":"/orders/{id}","response":{"status_code":200,"body":{"ok":true}},
+		"auth":{"scheme":"api_key","header":"X-API-Key","credentials":["k1"],
+			"unauthorized_response":{"status_code":403,"headers":[{"name":"Content-Type","value":"text/plain"}],"body_text":"no {{path.id}}"}}}`
+	id := str(t, a.create(t, bobKey, body)["id"])
+	readRec := a.do(t, http.MethodGet, pathMocks+"/"+id, bobKey, "")
+	before, _ := a.stored(t, id).Auth()
+
+	rec := a.do(t, http.MethodPut, pathMocks+"/"+id, bobKey, readRec.Body.String())
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	after, ok := a.stored(t, id).Auth()
+	if !ok || !reflect.DeepEqual(after, before) {
+		t.Fatalf("auth after the round trip = %+v, want %+v", after, before)
+	}
+	if sent, got := object(t, readRec.Body.Bytes())["auth"], object(t, rec.Body.Bytes())["auth"]; string(sent) != string(got) {
+		t.Fatalf("auth = %s, want %s", got, sent)
+	}
+}
+
+// covers: AC-025
+func TestCreateHandler_InvalidAuthAndStatus_400NeverQuotesCredential(t *testing.T) {
+	a := newAPI(t)
+	const secret = "admin-visible-key"
+	rec := a.do(t, http.MethodPost, pathMocks, bobKey,
+		`{"method":"GET","path":"/x","response":{"status_code":99},"auth":{"scheme":"bearer","credentials":["`+secret+`","bad key"]}}`)
+
+	got := assertAPIError(t, rec, http.StatusBadRequest, CodeInvalidMock)
+	fields := map[string]bool{}
+	for _, f := range got.Fields {
+		fields[f.Field] = true
+	}
+	if !fields["auth"] || !fields["status_code"] {
+		t.Fatalf("error = %+v, want invalid_mock naming auth and status_code", got)
+	}
+	for where, text := range map[string]string{"response": rec.Body.String(), "log": a.logs.String()} {
+		if strings.Contains(text, secret) {
+			t.Errorf("the %s contains the credential: %s", where, text)
+		}
 	}
 }
