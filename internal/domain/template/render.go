@@ -18,11 +18,13 @@ func (t *Template) HasPlaceholders() bool { return !t.isStatic }
 // extended slice. budget is the largest number of bytes it may append
 // (FR-011).
 //
-// For each placeholder it reads the value from v; a missing value fails the
-// rendering (FR-007). The value is then written for its context: unchanged
-// in a text body, unchanged but free of CR, LF and NUL in a header value
-// (FR-009), escaped as JSON string content (FR-003), or converted by its
-// type filter into a bare JSON number or boolean (FR-005, FR-006).
+// For each placeholder it reads the value from v. A missing value takes the
+// placeholder's default when it has one (template-defaults ADR-002), and
+// otherwise fails the rendering (FR-007). The value is then written for its
+// context: unchanged in a text body, unchanged but free of CR, LF and NUL in
+// a header value (FR-009), escaped as JSON string content (FR-003), or
+// converted by its type filter into a bare JSON number or boolean (FR-005,
+// FR-006).
 //
 // On failure it returns dst with its original length and a *RenderError.
 // The error's Target is left empty for the caller to set, and for
@@ -135,16 +137,26 @@ func escapedJSONLen(s string) int {
 	return n
 }
 
-// lookup reads the placeholder's value from v.
+// lookup reads the placeholder's value from v. When the request does not
+// carry it, the placeholder's default is the value, so it is escaped,
+// converted, checked and budgeted exactly like a received value
+// (template-defaults ADR-002). A value that is present, even empty, always
+// wins over the default.
 func lookup(v Values, ph *placeholder) (string, bool) {
+	var (
+		value string
+		ok    bool
+	)
 	switch ph.source {
 	case SourcePath:
-		return v.PathParam(ph.lookup)
+		value, ok = v.PathParam(ph.lookup)
 	case SourceQuery:
-		return v.FirstQuery(ph.lookup)
+		value, ok = v.FirstQuery(ph.lookup)
 	case SourceHeader:
-		return v.FirstHeader(ph.lookup)
-	default:
-		return "", false
+		value, ok = v.FirstHeader(ph.lookup)
 	}
+	if !ok && ph.hasDefault {
+		return ph.def, true
+	}
+	return value, ok
 }

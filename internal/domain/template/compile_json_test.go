@@ -128,3 +128,37 @@ func TestCompileJSON_FaultyTemplates_Problems(t *testing.T) {
 		})
 	}
 }
+
+// A default inside a JSON string is read from the decoded string value, and
+// a typed default keeps the whole-string rule.
+//
+// covers: AC-001, AC-012
+func TestCompileJSON_Defaults_DecodedAndTyped(t *testing.T) {
+	src := `{"a": "{{query.q | default:'a\"b\\c'}}", "p": "{{query.p | default:'1' | int}}"}`
+	tpl, problems := CompileJSON([]byte(src), nil, true)
+	if problems != nil {
+		t.Fatalf("CompileJSON(%s) problems = %v", src, problems)
+	}
+	want := []placeholder{
+		{source: SourceQuery, name: "q", lookup: "q", def: `a"b\c`, hasDefault: true, ctx: ctxJSONString},
+		{source: SourceQuery, name: "p", lookup: "p", filter: FilterInt, def: "1", hasDefault: true, ctx: ctxJSONValue},
+	}
+	if got := placeholdersOf(tpl); !reflect.DeepEqual(got, want) {
+		t.Fatalf("placeholders =\n%+v\nwant\n%+v", got, want)
+	}
+
+	faulty := []struct {
+		src  string
+		want []Problem
+	}{
+		{`{"p": "x{{query.p | default:'1' | int}}"}`, []Problem{{"{{query.p | default:'1' | int}}", "a type filter must be the whole JSON string value"}}},
+		{`{"p": "{{query.p | default:'first' | int}}"}`, []Problem{{"{{query.p | default:'first' | int}}", "the default is not a valid int"}}},
+		{`{"ok": "{{query.ok | default:'yes' | bool}}"}`, []Problem{{"{{query.ok | default:'yes' | bool}}", "the default is not a valid bool"}}},
+		{`{"id": "{{path.id | default:'0'}}"}`, []Problem{{"{{path.id | default:'0'}}", "path placeholders cannot have a default"}}},
+	}
+	for _, tt := range faulty {
+		if _, problems := CompileJSON([]byte(tt.src), []string{"id"}, true); !reflect.DeepEqual(problems, tt.want) {
+			t.Errorf("CompileJSON(%s) problems = %v, want %v", tt.src, problems, tt.want)
+		}
+	}
+}

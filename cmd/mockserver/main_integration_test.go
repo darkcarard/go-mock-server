@@ -524,13 +524,8 @@ func (p *proc) stop(t *testing.T) {
 // returns the status, Content-Type and body.
 func (c client) get(path string) (int, string, string) {
 	c.t.Helper()
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Get(c.base + path)
-	if err != nil {
-		c.t.Fatalf("GET %s: %v", path, err)
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, resp.Header.Get("Content-Type"), string(raw)
+	resp, body := c.getWith(path, nil)
+	return resp.StatusCode, resp.Header.Get("Content-Type"), body
 }
 
 // covers: AC-001
@@ -772,4 +767,83 @@ func refusedSoon(addr string) bool {
 		time.Sleep(10 * time.Millisecond) // polling another process: no event to wait on
 	}
 	return false
+}
+
+// getWith sends an unauthenticated GET with the given request headers, as a
+// Data Plane client does, and returns the response and its body.
+func (c client) getWith(path string, headers map[string]string) (*http.Response, string) {
+	c.t.Helper()
+	req, err := http.NewRequest(http.MethodGet, c.base+path, nil)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		c.t.Fatalf("GET %s: %v", path, err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	return resp, string(raw)
+}
+
+// covers: template-defaults/AC-005, template-defaults/AC-011
+func TestMockserver_Defaults_RenderedWithAndWithoutValues(t *testing.T) {
+	p, admin, data := both(t)
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks", `{"method":"GET","path":"/items",
+		"response":{"status_code":200,
+			"headers":[{"name":"X-Trace","value":"{{header.X-Request-Id | default:'none'}}"}],
+			"body":{"trace":"{{header.X-Request-Id | default:'none'}}","page":"{{query.page | default:'1' | int}}"}}}`, 201)
+
+	tests := []struct {
+		name      string
+		path      string
+		headers   map[string]string
+		wantTrace string
+		wantPage  float64
+	}{
+		{"values missing", "/items", nil, "none", 1},
+		{"values present", "/items?page=3", map[string]string{"X-Request-Id": "abc"}, "abc", 3},
+	}
+	// The cases share the client's t, so they run in the parent test.
+	for _, tt := range tests {
+		resp, body := data.getWith(tt.path, tt.headers)
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("X-Trace") != tt.wantTrace {
+			t.Fatalf("%s: GET %s = %d, X-Trace %q; body %s", tt.name, tt.path, resp.StatusCode, resp.Header.Get("X-Trace"), body)
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatalf("%s: body %s: %v", tt.name, body, err)
+		}
+		if got["trace"] != tt.wantTrace || got["page"] != tt.wantPage || len(got) != 2 {
+			t.Fatalf("%s: body = %s, want trace %q and page %v", tt.name, body, tt.wantTrace, tt.wantPage)
+		}
+	}
+	p.stop(t)
+}
+
+// covers: template-defaults/AC-012
+func TestMockserver_DefaultNotConverting_400InvalidMockNamingPlaceholderAndFilter(t *testing.T) {
+	p, admin, _ := both(t)
+	status, _, raw := admin.call(bobIntKey, http.MethodPost, "/admin/v1/mocks", `{"method":"GET","path":"/items",
+		"response":{"status_code":200,"body":{
+			"page":"{{query.page | default:'first' | int}}",
+			"p":"{{query.p | default:'' | float}}",
+			"ok":"{{query.ok | default:'yes' | bool}}"}}}`)
+	if status != http.StatusBadRequest {
+		t.Fatalf("POST = %d %s, want 400", status, raw)
+	}
+	for _, want := range []string{
+		`"invalid_mock"`, `"body"`,
+		`{{query.page | default:'first' | int}}`, "the default is not a valid int",
+		`{{query.p | default:'' | float}}`, "the default is not a valid float",
+		`{{query.ok | default:'yes' | bool}}`, "the default is not a valid bool",
+	} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("error body %s does not mention %s", raw, want)
+		}
+	}
+	p.stop(t)
 }

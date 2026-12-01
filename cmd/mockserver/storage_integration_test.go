@@ -404,3 +404,41 @@ func TestStorage_PurgeAcrossRestart_OnlyActiveAndRestorableKept(t *testing.T) {
 		t.Fatalf("restorable mocks = %v, want only %s", ms, restorable)
 	}
 }
+
+// A mock with defaults and a mock without them are returned verbatim and
+// render the same after a restart of the embedded store.
+//
+// covers: template-defaults/AC-017, template-defaults/AC-018
+func TestStorage_Restart_DefaultsKeptAndRendersUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	s := startServed(t, onDir(dir))
+	defaulted := s.create(t, bobIntKey, `{"method":"GET","path":"/items",
+		"response":{"status_code":200,"body":{"page":"{{query.page | default:'1' | int}}"}}}`)
+	plain := s.create(t, bobIntKey, `{"method":"GET","path":"/users/{id}",
+		"response":{"status_code":200,"body":{"id":"{{path.id | int}}","q":"{{query.q}}"}}}`)
+
+	type snapshot struct{ defaulted, plain, rendered, renderedPlain, missing string }
+	take := func(s served) snapshot {
+		t.Helper()
+		_, _, d := s.admin.call(bobIntKey, http.MethodGet, "/admin/v1/mocks/"+defaulted, "")
+		_, _, p := s.admin.call(bobIntKey, http.MethodGet, "/admin/v1/mocks/"+plain, "")
+		_, _, rendered := s.data.get("/items")
+		_, _, renderedPlain := s.data.get("/users/7?q=x")
+		status, _, missing := s.data.get("/users/7")
+		return snapshot{d, p, rendered, renderedPlain, fmt.Sprint(status, " ", missing)}
+	}
+	before := take(s)
+	if !strings.Contains(before.defaulted, `{{query.page | default:'1' | int}}`) {
+		t.Fatalf("GET defaulted mock = %s, want the template as registered", before.defaulted)
+	}
+	if before.rendered != `{"page":1}` || before.renderedPlain != `{"id":7,"q":"x"}` || !strings.HasPrefix(before.missing, "500 ") {
+		t.Fatalf("before restart: %+v", before)
+	}
+	s.p.stop(t)
+
+	s = startServed(t, onDir(dir))
+	if after := take(s); after != before {
+		t.Fatalf("after restart:\n%+v\nbefore:\n%+v", after, before)
+	}
+	s.p.stop(t)
+}

@@ -49,3 +49,48 @@ func FuzzRenderJSON(f *testing.F) {
 		}
 	})
 }
+
+// FuzzRenderDefault checks template-defaults NFR-002: for any default
+// literal accepted at registration, the JSON body rendered with the value
+// missing is valid JSON, and the member decodes to the literal as the JSON
+// source spelled it. The literal is JSON-encoded into the body, as a user
+// would write it; literals rejected at compile time (a "'", "{{" or "}}")
+// are skipped.
+//
+// covers: NFR-002
+func FuzzRenderDefault(f *testing.F) {
+	for _, seed := range []string{
+		"", "none", "1", `a"b\c`, "a\"b\\c\n", "\x00\x01\x1f\x7f", "\r\n\t",
+		"\xff", "\xc3\x28", "  ", "ñ€𝄞", "a|b", " spaced ", "}", "{", "a}", "<b>",
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, literal string) {
+		tplText := "<{{query.v | default:'" + literal + "'}}>"
+		src, err := json.Marshal(map[string]any{"v": tplText, "n": 1})
+		if err != nil {
+			t.Fatalf("Marshal() error = %v", err)
+		}
+		tpl, problems := CompileJSON(src, nil, true)
+		if problems != nil {
+			t.Skip("literal rejected at registration")
+		}
+		out, err := tpl.AppendRender(nil, fakeValues{}, 1<<20)
+		if err != nil {
+			t.Fatalf("AppendRender() error = %v", err)
+		}
+		if !json.Valid(out) {
+			t.Fatalf("invalid JSON for literal %q: %s", literal, out)
+		}
+		var doc struct {
+			V string
+			N int
+		}
+		if err := json.Unmarshal(out, &doc); err != nil {
+			t.Fatalf("Unmarshal(%s) error = %v", out, err)
+		}
+		if want := "<" + replaceInvalidBytes(literal) + ">"; doc.V != want || doc.N != 1 {
+			t.Fatalf("decoded %+v for literal %q, want v %q", doc, literal, want)
+		}
+	})
+}
