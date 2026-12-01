@@ -162,7 +162,23 @@ Placeholders take values from the request:
 
 - **Strings by default.** A value is inserted as text, escaped so that a JSON body stays valid JSON.
 - **Type filters.** To produce a JSON number or boolean, add a filter: `"{{path.id | int}}"`, `"{{query.p | float}}"` or `"{{query.ok | bool}}"`. A filtered placeholder must be the whole JSON string value, and a value that does not convert fails the request with `500 render_failed`.
-- **Missing values.** A query or header value that the request does not carry also fails it with `500 render_failed`.
+- **Missing values.** A query or header value that the request does not carry fails the request with `500 render_failed`, unless the placeholder has a default.
+- **Defaults.** A `query` or `header` placeholder can name a literal to use when the request does not carry the value, so a client under test does not have to send it:
+
+  ```json
+  {
+    "trace": "{{header.X-Request-Id | default:'none'}}",
+    "page": "{{query.page | default:'1' | int}}",
+    "note": "{{query.note | default:''}}"
+  }
+  ```
+
+  - The default comes after the name and before the type filter, in single quotes. It may be empty, and may not contain `'`, `{{` or `}}`.
+  - It is used only when the value is missing. A value that is present wins, even when it is empty (`?page=`), and a present value that does not convert still fails with `500 render_failed`.
+  - It is rendered exactly like a received value: escaped in a JSON string, converted by the type filter.
+  - Inside a JSON body the template is a JSON string, so a `"` in the default is written `\"`: `"{{query.q | default:'say \"hi\"'}}"`.
+  - `path` placeholders take no default, because a matched request always carries its path parameters.
+  - A default is checked when the mock is registered: one that does not convert under its type filter (`default:'first' | int`), or that holds a CR, LF or NUL character in a response header value, is rejected with `400 invalid_mock`.
 - **Where placeholders go.** They are allowed in body string values and in response header values, never in JSON member names or header names.
 - **Literal braces.** A literal `{{` is not allowed in a body or header value.
 - **Validation.** Templates are checked when the mock is registered, and every problem is reported in one `400 invalid_mock` response.
