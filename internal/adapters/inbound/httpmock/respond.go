@@ -1,7 +1,8 @@
 // Package httpmock is the Data Plane HTTP adapter (mock-engine). It turns
 // requests into engine calls, writes the matched mock's response, and
 // answers the responses the server generates itself: no match, render
-// failures, invalid namespaces and the reserved /_mockserver endpoints.
+// failures, invalid or conflicting namespaces and the reserved /_mockserver
+// endpoints.
 // It never imports httpadmin (mock-engine ADR-008).
 package httpmock
 
@@ -14,17 +15,18 @@ import (
 )
 
 // Error codes of engine responses (mock-engine FR-003, FR-008, FR-009,
-// FR-012, FR-013; embedded-storage FR-007).
+// FR-012, FR-013, FR-016; embedded-storage FR-007).
 const (
-	codeInvalidNamespace = "invalid_namespace"
-	codeNoMockMatched    = "no_mock_matched"
-	codeRenderFailed     = "render_failed"
-	codeResponseTooLarge = "response_too_large"
-	codeNotFound         = "not_found"
-	codeMethodNotAllowed = "method_not_allowed"
-	codeInternal         = "internal"
-	codeNotReady         = "not_ready"
-	codeUnauthorized     = "unauthorized"
+	codeInvalidNamespace  = "invalid_namespace"
+	codeNamespaceConflict = "namespace_conflict"
+	codeNoMockMatched     = "no_mock_matched"
+	codeRenderFailed      = "render_failed"
+	codeResponseTooLarge  = "response_too_large"
+	codeNotFound          = "not_found"
+	codeMethodNotAllowed  = "method_not_allowed"
+	codeInternal          = "internal"
+	codeNotReady          = "not_ready"
+	codeUnauthorized      = "unauthorized"
 )
 
 // messageUnauthorized is the message of the default rejection. It never
