@@ -4,7 +4,7 @@ title: Mock Engine
 status: draft
 version: 1
 language: go
-functional_hash: "sha256:495ec23ef5275625540eb44f7422f3e63a0e531d3a70b7070538dffdcd392b43"
+functional_hash: "sha256:0b30bbdd2b1bf0023c7acad530c0598e2824a7a51bebdf97e63f33395a900c7a"
 commands:
   build: go build ./...
   lint: go vet ./...
@@ -247,8 +247,8 @@ var ErrServerShutdown = errors.New("httpmock: server shutting down")
 Request handling, in order:
 
 1. Split `r.URL.EscapedPath()` with `mock.NormalizeRequestPath` and percent-decode each segment with `url.PathUnescape`, so `%2F` stays inside its segment (FR-004, mock-domain/ADR-008). The server already rejects malformed escapes with `400`.
-2. If the first decoded segment is reserved: `GET /_mockserver/healthz` → `200 {"status":"ok"}`; `GET /_mockserver/readyz` → `200 {"status":"ready"}` or `503 {"status":"not_ready"}`; another method on either → `405 method_not_allowed` with `Allow: GET`; any other path → `404 not_found`. The namespace header is not read (FR-013, AC-047, AC-052).
-3. Namespace: absent `X-Mock-Namespace` → `default`; otherwise the first value through `mock.ParseNamespace`, failing with `400 invalid_namespace` (FR-003).
+2. Namespace prefix (FR-016, ADR-011): when the first decoded segment is `_mockserver` and the second is `ns`, the third decoded segment, if any, is the prefix name, and the request continues from step 3 with the remaining segments as its path and `"/" + strings.Join(escaped[3:], "/")` as its display path (`/` when nothing follows), so matching, templates, the no-match body and the access log all see the path without the prefix. The prefix is recognized once: a rest that starts with `_mockserver` is matched as a mock path and finds none (AC-063). Otherwise, if the first decoded segment is reserved: `GET /_mockserver/healthz` → `200 {"status":"ok"}`; `GET /_mockserver/readyz` → `200 {"status":"ready"}` or `503 {"status":"not_ready"}`; another method on either → `405 method_not_allowed` with `Allow: GET`; any other path → `404 not_found`. The namespace header is not read (FR-013, AC-047, AC-052).
+3. Namespace, after the loading gate: with a prefix, the prefix name through `mock.ParseNamespace` (a missing name parses as empty), failing with `400 invalid_namespace`; then, if `X-Mock-Namespace` is present, its first value through `mock.ParseNamespace`, failing with `400 invalid_namespace`, and, when valid but different from the prefix name, `400 namespace_conflict`. Without a prefix: absent `X-Mock-Namespace` → `default`; otherwise the first value through `mock.ParseNamespace`, failing with `400 invalid_namespace` (FR-003).
 4. Method: `mock.Method(r.Method)` without validation; a method no mock may declare simply matches nothing (AC-020).
 5. Request attributes: `FirstHeader(lower)` reads `r.Header.Values(textproto.CanonicalMIMEHeaderKey(lower))[0]`; `FirstQuery(name)` reads the first value from `r.URL.Query()`, parsed once per request on first use. Values are used verbatim (FR-006).
 6. `Resolve`; no match → the no-match response with the configured status (FR-008).
@@ -273,7 +273,7 @@ The request body is never read.
 |---|---|---|
 | FR-001 | Config additions, Wiring | Clash check skips port `0` so tests can bind ephemeral ports. |
 | FR-002 | Wiring, `httpmock.Readiness` | Concurrent shutdown; `BaseContext` cancels pending delays at the end of the budget. |
-| FR-003 | `httpmock.Handler` | Reuses `mock.ParseNamespace`. |
+| FR-003 | `httpmock.Handler` | Reuses `mock.ParseNamespace`; the namespace prefix takes precedence (FR-016). |
 | FR-004 | `httpmock.Handler`, Routing index | Decoding after splitting (mock-domain/ADR-008). |
 | FR-005 | `engine.Service`, Routing index | `mock.Select` filters expired mocks; deleted mocks are not indexed. |
 | FR-006 | `httpmock.Handler` | Backlog items 1 and 4 for `mock-engine`. |
@@ -282,10 +282,11 @@ The request body is never read.
 | FR-009 | `httpmock.Handler`, `engine.Service` | Render before delay. |
 | FR-010 | `engine.Service`, Sleeper, Random, `httpmock.Handler` | Per-request write deadline. |
 | FR-011 | `admin.Service` change, Routing index, `engine.RebuildIndex` | Apply inside the write mutex after `Save`. |
-| FR-012 | Reserved-prefix rule, `httpmock.Handler` | Domain validation plus reserved routing. |
+| FR-012 | Reserved-prefix rule, `httpmock.Handler` | Domain validation plus reserved routing; `/_mockserver/ns/` is routed as a namespace prefix (FR-016). |
 | FR-013 | `httpmock.Handler`, `httpmock.Readiness`, Wiring | |
 | FR-014 | `httpmock.Handler` | Shared `writeEngineJSON` helper. |
 | FR-015 | `httpmock.accessLog` | |
+| FR-016 | `httpmock.Handler` | Prefix parsed in the adapter (ADR-011); the engine receives the namespace and the rest of the path. |
 | NFR-001 | Routing index, `engine.Service`, `httpmock.Handler` | Lock-free reads, pooled buffers, no copy of static bodies. |
 | NFR-002 | Routing index | Writers rebuild only the affected trie; readers never wait. |
 | NFR-003 | `httpmock.Handler`, Routing index | |
@@ -299,6 +300,8 @@ Engine responses, all with `Content-Type: application/json` and `Cache-Control: 
 | Situation | Status | Code | Source |
 |---|---|---|---|
 | Invalid `X-Mock-Namespace` | 400 | `invalid_namespace` | `mock.ParseNamespace` failure; message is the field reason. |
+| Invalid or missing namespace prefix name | 400 | `invalid_namespace` | `mock.ParseNamespace` failure on the prefix name; message names the namespace prefix and the field reason. |
+| Prefix and `X-Mock-Namespace` name different namespaces | 400 | `namespace_conflict` | Both valid and unequal; message names both namespaces. |
 | No active mock matches | configured (404) | `no_mock_matched` | `Resolve` returns ok=false. |
 | Render failed, size limit | 500 | `response_too_large` | `*template.RenderError` with `ReasonTooLarge`. |
 | Render failed, other | 500 | `render_failed` | Any other `*template.RenderError`; message is its `Error()`, `mock_id` is set. |
@@ -375,6 +378,14 @@ Unit tests use `httptest`, the real index and engine, and hand-written fakes for
 | AC-054 | unit | `internal/adapters/inbound/httpmock/handler_test.go` |
 | AC-055 | unit | `internal/adapters/inbound/httpmock/log_test.go` |
 | AC-056 | unit | `internal/adapters/inbound/httpmock/log_test.go` |
+| AC-057 | unit, integration | `internal/adapters/inbound/httpmock/handler_test.go`, `cmd/mockserver/main_integration_test.go` |
+| AC-058 | unit | `internal/adapters/inbound/httpmock/handler_test.go` |
+| AC-059 | unit | `internal/adapters/inbound/httpmock/request_test.go`, `internal/adapters/inbound/httpmock/handler_test.go` |
+| AC-060 | unit | `internal/adapters/inbound/httpmock/handler_test.go` |
+| AC-061 | unit | `internal/adapters/inbound/httpmock/handler_test.go` |
+| AC-062 | unit | `internal/adapters/inbound/httpmock/handler_test.go` |
+| AC-063 | unit | `internal/adapters/inbound/httpmock/request_test.go`, `internal/adapters/inbound/httpmock/handler_test.go` |
+| AC-064 | unit | `internal/adapters/inbound/httpmock/log_test.go` |
 
 ## Decisions
 
@@ -427,6 +438,11 @@ Unit tests use `httptest`, the real index and engine, and hand-written fakes for
 - **Context:** FR-001 and FR-008 add two settings. Tests bind both listeners to `127.0.0.1:0`.
 - **Decision:** `MOCKSERVER_DATA_ADDR` (default `127.0.0.1:8080`) and `MOCKSERVER_NO_MATCH_STATUS` (default `404`, 400–599) are read by `config.LoadServer`. The clash check compares host and port after `net.SplitHostPort` and skips port `0`. A clash names both address variables.
 - **Consequences:** Ephemeral ports in tests never clash. Two addresses that differ only in host spelling (`localhost` versus `127.0.0.1`) are not detected as a clash; the bind then fails and names the Data Plane address (AC-003).
+
+### ADR-011: Namespace prefix parsed in the Data Plane adapter, under the reserved prefix
+- **Context:** FR-016 lets a client that can only change its base URL select a namespace. A short prefix such as `/ns/` would newly reserve paths that mocks may already use; a listener per namespace would fix namespaces at startup, which does not fit CI suites that create them on the fly.
+- **Decision:** The prefix lives under the already reserved `/_mockserver`, as `/_mockserver/ns/<namespace>`, so no registrable mock path changes and mock-domain path validation is untouched. `httpmock` recognizes it on the percent-decoded segments, like the reserved routing of ADR-009, and passes only the namespace and the remaining segments to the engine, which stays HTTP-free (ADR-001). A prefix and a header that disagree fail with `400 namespace_conflict` rather than one silently winning.
+- **Consequences:** No change in `mock`, `engine` or the index. The base URL grows by `/_mockserver/ns/<namespace>`. Health and readiness are never reachable through the prefix, and a future server endpoint named `ns` under `/_mockserver` is ruled out.
 
 ## Risks
 
