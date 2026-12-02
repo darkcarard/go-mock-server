@@ -96,94 +96,7 @@
         "NFR-003",
         "NFR-004",
         "NFR-005"
-      ],
-      "texts": {
-        "AC-001": "f17e0fd83c2d",
-        "AC-002": "c724fb49959b",
-        "AC-003": "345f361ab705",
-        "AC-004": "1b64574a392d",
-        "AC-005": "68afe7f43749",
-        "AC-006": "4a66b6d1c7ed",
-        "AC-007": "68c1b2321a8c",
-        "AC-008": "8c083bf91608",
-        "AC-009": "fcb4b6a3fa18",
-        "AC-010": "df752f609677",
-        "AC-011": "a04465547026",
-        "AC-012": "79b245d5639e",
-        "AC-013": "ba65e1e8d3d7",
-        "AC-014": "13a8ea96c6fb",
-        "AC-015": "9a1d45487315",
-        "AC-016": "488b2bf68132",
-        "AC-017": "696b84aac914",
-        "AC-018": "997155203039",
-        "AC-019": "587081b41521",
-        "AC-020": "0cb2b555c9ba",
-        "AC-021": "05852a9f5599",
-        "AC-022": "8c7064be8294",
-        "AC-023": "632b4e7d321e",
-        "AC-024": "215821b55528",
-        "AC-025": "e6aff0f6b400",
-        "AC-026": "80e29964b64b",
-        "AC-027": "6bf59bd3c5d3",
-        "AC-028": "fb5530985587",
-        "AC-029": "8661e4b9be14",
-        "AC-030": "42503d6bbb30",
-        "AC-031": "16fc61694a6a",
-        "AC-032": "f5fc51e654d3",
-        "AC-033": "d51702069276",
-        "AC-034": "bc1ee3ea8621",
-        "AC-035": "9cfe57d9770d",
-        "AC-036": "b913cfac703e",
-        "AC-037": "cc817cd9abd1",
-        "AC-038": "d030338635d8",
-        "AC-039": "11755f12e8e4",
-        "AC-040": "b7c52cc32285",
-        "AC-041": "3ec70e84a861",
-        "AC-042": "2428e90629bb",
-        "AC-043": "358599e73a40",
-        "AC-044": "638f08b6dad1",
-        "AC-045": "42cea9574f90",
-        "AC-046": "8bd1e112ac16",
-        "AC-047": "d44c802a4b07",
-        "AC-048": "5c4b077e8b21",
-        "AC-049": "f6e2e9849bf5",
-        "AC-050": "e0f9d6d96572",
-        "AC-051": "57472a687f81",
-        "AC-052": "2a6bf257afc5",
-        "AC-053": "61457f30496f",
-        "AC-054": "3fbc4b5841d4",
-        "AC-055": "905997a68033",
-        "AC-056": "0ca85111a1b0",
-        "AC-057": "25d4b9f90834",
-        "AC-058": "d7249c8437a7",
-        "AC-059": "aa6ea7dfef21",
-        "AC-060": "eb2db390626c",
-        "AC-061": "b7ae7c4cdd48",
-        "AC-062": "11762d96b017",
-        "AC-063": "827ba482f245",
-        "AC-064": "c67195580138",
-        "FR-001": "5e82c07588a2",
-        "FR-002": "ab5986963779",
-        "FR-003": "e497794f3d04",
-        "FR-004": "356530765221",
-        "FR-005": "831d1a721d36",
-        "FR-006": "7758086be660",
-        "FR-007": "a0f3ee92733c",
-        "FR-008": "1de0df758626",
-        "FR-009": "7ea8c5a5c744",
-        "FR-010": "4eda6cb50d19",
-        "FR-011": "81f85451260d",
-        "FR-012": "ff3a4ca7a69a",
-        "FR-013": "2e36500e2c1f",
-        "FR-014": "a6ac6d98436d",
-        "FR-015": "d4b08a1a4709",
-        "FR-016": "b86355bfc9b8",
-        "NFR-001": "d0f0a7ac85ce",
-        "NFR-002": "d94b7478330a",
-        "NFR-003": "e4cbf4bdde9c",
-        "NFR-004": "54b87288652d",
-        "NFR-005": "1d315e1ba371"
-      }
+      ]
     },
     "plan": {
       "hash": "sha256:6839ce73e5540f6aab4f9b91bfc236b91ef9676b94ffd4213ad242d1946b9154",
@@ -484,7 +397,7 @@
       "id": "A1",
       "kind": "amendment",
       "title": "Select the namespace with a path prefix under /_mockserver/ns",
-      "phase": "approved",
+      "phase": "validated",
       "opened_by": "agent claude-code",
       "opened_at": "2026-12-02T18:04:48.859357309Z",
       "base_ids": [
@@ -653,8 +566,57 @@
         "G7: T7.1[FR-001,FR-008,AC-003,AC-032]",
         "G8: T8.1[FR-002,AC-005,AC-006] T8.2[FR-001,FR-002,FR-011,FR-013,AC-003,AC-032,AC-050] T8.3[FR-001,FR-002,FR-005,FR-007,FR-010,FR-011,FR-013,AC-001,AC-002,AC-004,AC-005,AC-018,AC-025,AC-036,AC-039,AC-040,AC-048] T8.4[NFR-002,NFR-004,NFR-005]"
       ],
-      "current": {}
+      "groups": [
+        {
+          "id": "G9",
+          "status": "approved",
+          "base_sha": "52317fd78e5c97230f0b1ed13d28b97897c1f787",
+          "commit_sha": "02bf99c9f010514ddce1c35e72687c07b8943917",
+          "tasks": [
+            {
+              "id": "T9.1",
+              "status": "done",
+              "checkpoint_sha": "4153011d6644f4e6b553d8cfbdf7f1cb8136713d",
+              "summary": "routeRequest replaces requestSegments: splits the /_mockserver/ns/<name> prefix (decoded, recognized once) from the rest; callers in handler.go, log.go comment and health_test.go updated",
+              "undeclared": [
+                "internal/adapters/inbound/httpmock/handler.go",
+                "internal/adapters/inbound/httpmock/health_test.go",
+                "internal/adapters/inbound/httpmock/log.go"
+              ]
+            },
+            {
+              "id": "T9.2",
+              "status": "done",
+              "checkpoint_sha": "614a54136fecbe78f629cf55d951cd70ddff8630",
+              "summary": "Handler selects the namespace from the prefix (skipping reserved routing, after the loading gate), answers 400 invalid_namespace / namespace_conflict, and logs and reports the rest of the path; tests for AC-057..AC-064"
+            }
+          ],
+          "revisions": 1,
+          "verification": "build:      passed  [go build ./..., 367ms]\nlint:       passed  [go vet ./..., 136ms]\ntest:       passed  [go test -race ./..., 2.358s]\n"
+        },
+        {
+          "id": "G10",
+          "status": "approved",
+          "base_sha": "1634d994dec3230e321905f9d876bcdffa67e9ca",
+          "commit_sha": "f825bf4b301bfeb53b3c79db8c06d38065aa3c21",
+          "tasks": [
+            {
+              "id": "T10.1",
+              "status": "done",
+              "checkpoint_sha": "82855f9df89d2c2569d3e1a117c02029972a6dec",
+              "summary": "Binary integration test for the namespace prefix (match, no-match in suite-b, conflict) and README docs for the prefix, its precedence and namespace_conflict"
+            }
+          ],
+          "verification": "build:      passed  [go build ./..., 326ms]\nlint:       passed  [go vet ./..., 85ms]\ntest:       passed  [go test -race ./..., 2.091s]\n"
+        }
+      ],
+      "current": {},
+      "run_id": "20261202-181129-d8a9",
+      "worktree": ".sdd/worktrees/mock-engine-A1",
+      "branch": "sdd/mock-engine-A1",
+      "checkpoint_sha": "1d93b23996ed8760699a1dfa93af380eda06fe9c",
+      "validated_sha": "1d93b23996ed8760699a1dfa93af380eda06fe9c"
     }
   ],
-  "updated_at": "2026-12-02T18:10:34.966634144Z"
+  "updated_at": "2026-12-02T18:26:17.935883028Z"
 }

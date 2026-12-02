@@ -167,3 +167,32 @@
 | 161 | 2026-12-02T18:08:51Z | user:1944688+darkcarard@users.noreply.github.com | validated | spec.approve | completed (#160) | technical, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009, ADR-010, ADR-011 | technical.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> (amendment A1) |
 | 162 | 2026-12-02T18:10:34Z | user:1944688+darkcarard@users.noreply.github.com | validated | plan.approve | started | plan |  |
 | 163 | 2026-12-02T18:10:34Z | user:1944688+darkcarard@users.noreply.github.com | validated | plan.approve | completed (#162) | plan | plan.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> (amendment A1) |
+| 164 | 2026-12-02T18:11:29Z | user:1944688+darkcarard@users.noreply.github.com | implementing | change.start | info | A1 | worktree .sdd/worktrees/mock-engine-A1 on branch sdd/mock-engine-A1 |
+| 165 | 2026-12-02T18:11:29Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.start | info | G9 | Namespace prefix in the Data Plane handler |
+| 166 | 2026-12-02T18:11:34Z | agent:claude-code | implementing | task.start | info | T9.1 |  |
+| 167 | 2026-12-02T18:12:38Z | agent:claude-code | implementing | task.verify | started | T9.1 |  |
+| 168 | 2026-12-02T18:12:39Z | agent:claude-code | implementing | task.verify | completed (#167) | T9.1, FR-016, AC-059, AC-063 | checkpoint 4153011d66; undeclared files: internal/adapters/inbound/httpmock/handler.go, internal/adapters/inbound/httpmock/health_test.go, internal/adapters/inbound/httpmock/log.go |
+| 169 | 2026-12-02T18:12:39Z | agent:claude-code | implementing | task.start | info | T9.2 |  |
+| 170 | 2026-12-02T18:13:49Z | agent:claude-code | implementing | task.verify | started | T9.2 |  |
+| 171 | 2026-12-02T18:13:50Z | agent:claude-code | implementing | task.verify | completed (#170) | T9.2, FR-003, FR-012, FR-014, FR-015, FR-016, AC-057, AC-058, AC-059, AC-060, AC-061, AC-062, AC-063, AC-064 | checkpoint 614a54136f |
+| 172 | 2026-12-02T18:13:51Z | agent:claude-code | implementing | group.verify | started | G9 |  |
+| 173 | 2026-12-02T18:13:51Z | agent:claude-code | implementing | group.verify | completed (#172) | G9, FR-003, FR-012, FR-014, FR-015, FR-016, AC-057, AC-058, AC-059, AC-060, AC-061, AC-062, AC-063, AC-064 | passed |
+| 174 | 2026-12-02T18:13:51Z | agent:claude-code | implementing | group.committed | info | G9, T9.1, T9.2 | cd0a07f281 feat(mock-engine): G9 Namespace prefix in the Data Plane handler |
+| 175 | 2026-12-02T18:20:32Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.revise | info | G9 | Log the prefix namespace on namespace_conflict and assert it in TestAccessLog_NamespaceConflict_OutcomeAndStatus; have requestNamespace report whether the header was present instead of reading it twice in selectNamespace; drop the namespace field from the namespace_conflict body, which the technical spec's error table does not list. |
+| 176 | 2026-12-02T18:20:58Z | agent:claude-code | implementing | group.verify | started | G9 |  |
+| 177 | 2026-12-02T18:21:00Z | agent:claude-code | implementing | group.verify | completed (#176) | G9, FR-003, FR-012, FR-014, FR-015, FR-016, AC-057, AC-058, AC-059, AC-060, AC-061, AC-062, AC-063, AC-064 | passed |
+| 178 | 2026-12-02T18:21:00Z | agent:claude-code | implementing | group.committed | info | G9, T9.1, T9.2 | 02bf99c9f0 feat(mock-engine): G9 Namespace prefix in the Data Plane handler |
+| 179 | 2026-12-02T18:21:29Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.approved | info | G9 | 02bf99c9f0 approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
+| 180 | 2026-12-02T18:21:29Z | user:1944688+darkcarard@users.noreply.github.com | implementing | review.committed | info | G9 | 1634d994de .sdd/features/mock-engine/reviews/G9.md |
+| 181 | 2026-12-02T18:21:31Z | agent:claude-code | implementing | group.start | info | G10 | End-to-end check and documentation |
+| 182 | 2026-12-02T18:21:31Z | agent:claude-code | implementing | task.start | info | T10.1 |  |
+| 183 | 2026-12-02T18:23:02Z | agent:claude-code | implementing | task.verify | started | T10.1 |  |
+| 184 | 2026-12-02T18:23:02Z | agent:claude-code | implementing | task.verify | completed (#183) | T10.1, FR-016, AC-057 | checkpoint 82855f9df8 |
+| 185 | 2026-12-02T18:23:04Z | agent:claude-code | implementing | group.verify | started | G10 |  |
+| 186 | 2026-12-02T18:23:06Z | agent:claude-code | implementing | group.verify | completed (#185) | G10, FR-016, AC-057 | passed |
+| 187 | 2026-12-02T18:23:06Z | agent:claude-code | implementing | group.committed | info | G10, T10.1 | f825bf4b30 feat(mock-engine): G10 End-to-end check and documentation |
+| 188 | 2026-12-02T18:24:56Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.approved | info | G10 | f825bf4b30 approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
+| 189 | 2026-12-02T18:24:56Z | user:1944688+darkcarard@users.noreply.github.com | implementing | review.committed | info | G10 | 1d93b23996 .sdd/features/mock-engine/reviews/G10.md |
+| 190 | 2026-12-02T18:24:56Z | user:1944688+darkcarard@users.noreply.github.com | implementing | implement.done | info |  | every group approved |
+| 191 | 2026-12-02T18:25:08Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.validate | started | A1 |  |
+| 192 | 2026-12-02T18:26:17Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.validate | completed (#191) |  | PASSED: integration passed, 0 errors, 0 warnings |
