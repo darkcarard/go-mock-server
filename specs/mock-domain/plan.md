@@ -139,3 +139,6 @@ Implement `Request` and `Select` as one linear pass under the total order in ADR
 - verify: BenchmarkSelect_50Candidates
 
 Add the benchmark for NFR-002. It does not fail the build.
+
+## Amendment A1: Reject dot segments in mock paths
+- motivation: <!-- why the behavior changes, and why it is not a fix or a new feature -->
