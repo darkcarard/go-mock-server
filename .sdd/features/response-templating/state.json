@@ -113,12 +113,12 @@
       "at": "2026-11-26T16:23:12.639367156Z"
     },
     "technical": {
-      "hash": "sha256:0a0fde12241f082d3381fe2646e61ef9d717fecdd7fdfef186a14d6a54bad1bc",
+      "hash": "sha256:fc8b65e0e6c878e5a3fe7253a00096bf674b8f78b91dffb14fc83564690d342a",
       "source_hashes": {
-        "functional": "sha256:8e1c0eb2317971b4addaf8b3d242847dcc20b4a5f17591aab1d78fc4c573aff3"
+        "functional": "sha256:143833dc0a9144d7adfbed49dc93851df9128515a82ed441c8f0be099296d310"
       },
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
-      "at": "2026-11-26T16:22:31.143767288Z",
+      "at": "2026-12-02T17:42:51.712802633Z",
       "ids": [
         "ADR-001",
         "ADR-002",
@@ -377,5 +377,5 @@
       "current": {}
     }
   ],
-  "updated_at": "2026-12-02T17:42:11.410690407Z"
+  "updated_at": "2026-12-02T17:42:51.723712754Z"
 }
