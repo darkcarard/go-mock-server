@@ -2,10 +2,6 @@
 
 Deferred decisions and follow-ups found while building features. They are not requirements yet: each one becomes an `FR`/`AC` only when it is written into an approved spec. When you draft the spec named under **Raise in**, review these items with the user first. Once an item is specified or dropped, remove it from this file.
 
-## For a `mock-engine` spec-only amendment: stale authentication Non-Goal
-
-1. **Authentication is no longer deferred.** mock-engine's first Non-Goal still says authentication on mocked endpoints is deferred to a later feature, but `data-plane-auth` delivers it. Reword the Non-Goal to point at `data-plane-auth`, as response-templating amendment A1 did for `template-defaults`. A feature has one open amendment at a time, so open it after mock-engine amendment A1 (namespace prefix) is merged.
-
 ## For the CI pipeline (Phase 2, `deployments/`)
 
 1. **Fuzz targets run only their seed corpus.** `go test` runs a fuzz target on its seeds alone, so the input counts that response-templating NFR-003 and template-defaults NFR-002 state (10,000 generated inputs) are only checked when someone runs `-fuzz` by hand. The targets are `FuzzAppendJSONString`, `FuzzRenderJSON` and `FuzzRenderDefault` in `internal/domain/template`. Add a CI step that runs each target with `-fuzztime 10000x`, one target per invocation, as `go test -fuzz` requires, and decide whether new interesting inputs it finds are committed to `testdata/fuzz`.
