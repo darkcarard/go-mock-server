@@ -163,12 +163,12 @@
       "at": "2026-11-23T17:31:12.301985824Z"
     },
     "technical": {
-      "hash": "sha256:48f04b56b0c1b269b456e9d530f031e090ccaa382286a9f354c09a418c75c246",
+      "hash": "sha256:510dcb2b704fb10465f748bbbf20a8719fb1240ad8a9638a4346d18a6840828f",
       "source_hashes": {
-        "functional": "sha256:739405166a3a34d4a528b699b5ed8ce513457f192abe5132142f7384df25dd58"
+        "functional": "sha256:f5bf6271de3403ba88269815686bdc0e18f8e3c2b4d8644fdccdba575a3ad501"
       },
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
-      "at": "2026-11-23T17:28:49.197657374Z",
+      "at": "2026-12-02T18:49:12.123498928Z",
       "ids": [
         "ADR-001",
         "ADR-002",
@@ -177,7 +177,8 @@
         "ADR-005",
         "ADR-006",
         "ADR-007",
-        "ADR-008"
+        "ADR-008",
+        "ADR-009"
       ]
     }
   },
@@ -477,5 +478,5 @@
       "current": {}
     }
   ],
-  "updated_at": "2026-12-02T18:48:14.103017438Z"
+  "updated_at": "2026-12-02T18:49:12.13417198Z"
 }
