@@ -196,3 +196,5 @@
 | 190 | 2026-12-02T18:24:56Z | user:1944688+darkcarard@users.noreply.github.com | implementing | implement.done | info |  | every group approved |
 | 191 | 2026-12-02T18:25:08Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.validate | started | A1 |  |
 | 192 | 2026-12-02T18:26:17Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.validate | completed (#191) |  | PASSED: integration passed, 0 errors, 0 warnings |
+| 193 | 2026-12-02T18:28:26Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.merge | info |  | sdd/mock-engine-A1 merged into main at acb7b27fbb (merge commit) |
+| 194 | 2026-12-02T18:28:26Z | user:1944688+darkcarard@users.noreply.github.com | validated | worktree.clean | info |  | removed .sdd/worktrees/mock-engine-A1 |

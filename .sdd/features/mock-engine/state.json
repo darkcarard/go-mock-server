@@ -378,6 +378,48 @@
       ],
       "revisions": 1,
       "verification": "build:      passed  [go build ./..., 270ms]\nlint:       passed  [go vet ./..., 78ms]\ntest:       passed  [go test -race ./..., 1.54s]\n"
+    },
+    {
+      "id": "G9",
+      "status": "approved",
+      "base_sha": "52317fd78e5c97230f0b1ed13d28b97897c1f787",
+      "commit_sha": "02bf99c9f010514ddce1c35e72687c07b8943917",
+      "tasks": [
+        {
+          "id": "T9.1",
+          "status": "done",
+          "checkpoint_sha": "4153011d6644f4e6b553d8cfbdf7f1cb8136713d",
+          "summary": "routeRequest replaces requestSegments: splits the /_mockserver/ns/<name> prefix (decoded, recognized once) from the rest; callers in handler.go, log.go comment and health_test.go updated",
+          "undeclared": [
+            "internal/adapters/inbound/httpmock/handler.go",
+            "internal/adapters/inbound/httpmock/health_test.go",
+            "internal/adapters/inbound/httpmock/log.go"
+          ]
+        },
+        {
+          "id": "T9.2",
+          "status": "done",
+          "checkpoint_sha": "614a54136fecbe78f629cf55d951cd70ddff8630",
+          "summary": "Handler selects the namespace from the prefix (skipping reserved routing, after the loading gate), answers 400 invalid_namespace / namespace_conflict, and logs and reports the rest of the path; tests for AC-057..AC-064"
+        }
+      ],
+      "revisions": 1,
+      "verification": "build:      passed  [go build ./..., 367ms]\nlint:       passed  [go vet ./..., 136ms]\ntest:       passed  [go test -race ./..., 2.358s]\n"
+    },
+    {
+      "id": "G10",
+      "status": "approved",
+      "base_sha": "1634d994dec3230e321905f9d876bcdffa67e9ca",
+      "commit_sha": "f825bf4b301bfeb53b3c79db8c06d38065aa3c21",
+      "tasks": [
+        {
+          "id": "T10.1",
+          "status": "done",
+          "checkpoint_sha": "82855f9df89d2c2569d3e1a117c02029972a6dec",
+          "summary": "Binary integration test for the namespace prefix (match, no-match in suite-b, conflict) and README docs for the prefix, its precedence and namespace_conflict"
+        }
+      ],
+      "verification": "build:      passed  [go build ./..., 326ms]\nlint:       passed  [go vet ./..., 85ms]\ntest:       passed  [go test -race ./..., 2.091s]\n"
     }
   ],
   "current": {},
@@ -397,7 +439,7 @@
       "id": "A1",
       "kind": "amendment",
       "title": "Select the namespace with a path prefix under /_mockserver/ns",
-      "phase": "validated",
+      "phase": "merged",
       "opened_by": "agent claude-code",
       "opened_at": "2026-12-02T18:04:48.859357309Z",
       "base_ids": [
@@ -615,8 +657,14 @@
       "worktree": ".sdd/worktrees/mock-engine-A1",
       "branch": "sdd/mock-engine-A1",
       "checkpoint_sha": "1d93b23996ed8760699a1dfa93af380eda06fe9c",
-      "validated_sha": "1d93b23996ed8760699a1dfa93af380eda06fe9c"
+      "validated_sha": "1d93b23996ed8760699a1dfa93af380eda06fe9c",
+      "merged": {
+        "into": "main",
+        "sha": "acb7b27fbbfb82cf7640029b099274d00f4c09a6",
+        "by": "user:1944688+darkcarard@users.noreply.github.com",
+        "at": "2026-12-02T13:28:26.491789712-05:00"
+      }
     }
   ],
-  "updated_at": "2026-12-02T18:26:17.935883028Z"
+  "updated_at": "2026-12-02T18:28:26.531068533Z"
 }
