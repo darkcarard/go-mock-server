@@ -240,3 +240,6 @@ AC-050 checks that readiness is false once the signal is received, through the s
 - files: [cmd/mockserver/load_integration_test.go]
 - done_when: Integration load tests measure resolution latency while 100 Admin writes per second run, delay lateness for 1,000 concurrent 500 ms requests, and release of 10,000 delayed requests whose clients disconnect, logging the distributions and asserting the thresholds when `MOCKSERVER_CI_REFERENCE=1`.
 - verify: go test -race -tags=integration ./cmd/mockserver/ -run 'TestLoad_.*'
+
+## Amendment A1: Select the namespace with a path prefix under /_mockserver/ns
+- motivation: <!-- why the behavior changes, and why it is not a fix or a new feature -->

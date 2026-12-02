@@ -39,12 +39,14 @@ Goals:
 - A configurable body for the no-match response; only its status is configurable.
 - TLS, rate limiting and request journaling on the Data Plane.
 - Multi-instance index synchronization (brief Phase 2).
+- Selecting the namespace by listener, port or host name; a client that cannot send a header uses the namespace prefix of FR-016.
 - Inbound adapters for the other protocols of brief Phase 3.
 
 ## Users & Scenarios
 
 - **Developer:** registers `GET /api/v1/user/{user_id}` in the `default` namespace and points their application at the Data Plane. `GET /api/v1/user/123` answers the rendered body with `user_id: 123`; a typo in the path answers `404` naming the method and path, so the mistake is obvious.
 - **CI suite:** registers its mocks in namespace `suite-42`, sends `X-Mock-Namespace: suite-42` on every request, and runs in parallel with other suites that mock the same routes in other namespaces. It registers a mock with `delay_ms: 5000` to check its client's 2-second timeout; when the client gives up, the server stops waiting too.
+- **Application under test that cannot send headers:** its production HTTP client only lets the test change the base URL. The suite sets it to `http://127.0.0.1:8080/_mockserver/ns/suite-42`, so `GET /api/v1/user/123` reaches the Data Plane as `/_mockserver/ns/suite-42/api/v1/user/123` and is answered by the mock `GET /api/v1/user/{user_id}` of namespace `suite-42`, without any change to the client's code.
 - **Test author debugging a mock:** a mock whose template needs `?q=` is called without it and answers `500` with `render_failed`, naming `query.q`, instead of a malformed body.
 - **Orchestrator or startup script:** polls `/_mockserver/readyz` and starts the test suite once it answers `200`.
 
@@ -65,7 +67,7 @@ The system must, on an interrupt or termination signal, stop accepting new reque
 - **AC-006:** Given a Data Plane request waiting on a 30-second delay, when the server receives a termination signal, then the process exits with status `0` within the shutdown period without waiting for the delay to end.
 
 ### FR-003: Namespace selection
-The system must resolve each Data Plane request in the namespace named by its `X-Mock-Namespace` header, use `default` when the header is absent, and reject a request whose header value is not a valid namespace name as defined by mock-domain/FR-002.
+The system must resolve each Data Plane request in the namespace named by its namespace prefix (FR-016) or, without one, by its `X-Mock-Namespace` header, use `default` when the request carries neither, and reject a request whose header value is not a valid namespace name as defined by mock-domain/FR-002.
 
 - **AC-007:** Given an active mock `GET /items` only in namespace `suite-a`, when `GET /items` is requested with `X-Mock-Namespace: suite-a`, then that mock answers, and when it is requested with `X-Mock-Namespace: suite-b` or without the header, then the no-match response is returned.
 - **AC-008:** Given active mocks `GET /items` in `default` and in `suite-a` with different bodies, when `GET /items` is requested without the header, then the `default` mock answers.
@@ -139,7 +141,7 @@ The system must make every acknowledged Admin write (create, update, delete, res
 - **AC-044:** Given a request already waiting on its mock's delay, when that mock is updated or deleted, then the request completes with the response it had already resolved.
 
 ### FR-012: Reserved path prefix
-The system must reserve the path prefix `/_mockserver` for server endpoints: it must reject the creation or update of a mock whose normalized path is `/_mockserver` or starts with `/_mockserver/`, and must never resolve a Data Plane request under that prefix as a mock.
+The system must reserve the path prefix `/_mockserver` for server endpoints: it must reject the creation or update of a mock whose normalized path is `/_mockserver` or starts with `/_mockserver/`, and must never resolve a Data Plane request under that prefix as a mock, except the rest of a request under the namespace prefix `/_mockserver/ns/` (FR-016).
 
 - **AC-045:** Given the path `/_mockserver/healthz` or `/_mockserver/x/{id}`, when a mock is created or updated, then it is rejected with status `400`, error code `invalid_mock`, and an error that names the `path` field.
 - **AC-046:** Given the paths `/_mockserverx` and `/api/_mockserver`, when a mock is created with either, then it is accepted, because neither is under the reserved prefix.
@@ -155,7 +157,7 @@ The system must answer `GET /_mockserver/healthz` with `200` while the process i
 - **AC-052:** Given the header `X-Mock-Namespace: Suite_42`, when `GET /_mockserver/healthz` is requested, then the response has status `200`.
 
 ### FR-014: Engine error responses
-The system must send every response it generates itself (no-match, render failure, invalid namespace, health and readiness, reserved-path errors) with `Content-Type: application/json` and `Cache-Control: no-store`, and must not add any header to a matched mock's response that the mock does not declare, other than the protocol headers needed to deliver it.
+The system must send every response it generates itself (no-match, render failure, invalid namespace, namespace conflict, health and readiness, reserved-path errors) with `Content-Type: application/json` and `Cache-Control: no-store`, and must not add any header to a matched mock's response that the mock does not declare, other than the protocol headers needed to deliver it.
 
 - **AC-053:** Given a no-match `404`, a `400 invalid_namespace` and a `500 render_failed`, when each response is received, then each has `Content-Type: application/json` and `Cache-Control: no-store`.
 - **AC-054:** Given a mock that declares only `Content-Type: text/plain`, when it answers, then the response carries no `Cache-Control`, `X-Mock-*` or security header added by the server.
@@ -165,6 +167,18 @@ The system must log one structured entry per Data Plane request with its namespa
 
 - **AC-055:** Given a request `GET /users/42?token=s3cr3t` with `Authorization: Bearer abc` that a mock answers, when its log entry is written, then it contains the namespace, `GET`, `/users/42`, the mock ID, the status and the duration, and contains neither `s3cr3t` nor `abc`.
 - **AC-056:** Given a client that disconnects during a delay, when its log entry is written, then it records that the client disconnected and no status was sent.
+
+### FR-016: Namespace prefix
+The system must treat a Data Plane request whose path starts with the segments `_mockserver` and `ns` as a request in the namespace named by the next segment, valid as defined by mock-domain/FR-002, whose path is the rest after that segment, or `/` when nothing follows. It must reject the request when that segment is missing or not a valid namespace name, and when the request also carries an `X-Mock-Namespace` header whose first value names a different namespace.
+
+- **AC-057:** Given an active mock `GET /items` only in namespace `suite-a`, when `GET /_mockserver/ns/suite-a/items` is requested without the header, then that mock answers, and when `GET /_mockserver/ns/suite-b/items` is requested, then the no-match response is returned.
+- **AC-058:** Given an active mock `GET /users/{id}` in namespace `suite-a` whose body is `{"id": "{{path.id}}", "q": "{{query.q}}"}`, when `GET /_mockserver/ns/suite-a/users/42?q=x` is requested, then the body is `{"id": "42", "q": "x"}`.
+- **AC-059:** Given an active mock `GET /` in namespace `suite-a`, when `GET /_mockserver/ns/suite-a` or `GET /_mockserver/ns/suite-a/` is requested, then that mock answers.
+- **AC-060:** Given a request to `/_mockserver/ns/Suite_42/items`, `/_mockserver/ns/` or `/_mockserver/ns`, when it is served, then the response has status `400` and error code `invalid_namespace`.
+- **AC-061:** Given an active mock `GET /items` in namespace `suite-a`, when `GET /_mockserver/ns/suite-a/items` is requested with `X-Mock-Namespace: suite-a`, then that mock answers; with `X-Mock-Namespace: suite-b`, then the response has status `400` and error code `namespace_conflict`; and with `X-Mock-Namespace: Suite_42`, then the response has status `400` and error code `invalid_namespace`.
+- **AC-062:** Given no matching mock, when `POST /_mockserver/ns/suite-a/orders?x=1` is requested, then the no-match response has `method` `POST`, `path` `/orders` and `namespace` `suite-a`, and a `400 namespace_conflict` has `Content-Type: application/json` and `Cache-Control: no-store`.
+- **AC-063:** Given a running server, when `GET /_mockserver/ns/suite-a/_mockserver/healthz` is requested, then the no-match response is returned with `path` `/_mockserver/healthz`, because the rest of the path is only ever resolved as a mock path.
+- **AC-064:** Given a request `GET /_mockserver/ns/suite-a/users/42?token=s3cr3t` that a mock answers, when its log entry is written, then it contains the namespace `suite-a` and the path `/users/42`, and does not contain `s3cr3t`.
 
 ## Non-Functional Requirements
 
@@ -183,6 +197,7 @@ The system must log one structured entry per Data Plane request with its namespa
 - Delays are capped by the server-wide maximum already enforced at registration (mock-domain/FR-010); this feature introduces no new delay limit.
 - Configuration comes from environment variables only, like the rest of the server (admin-api constraints).
 - The reserved-prefix rule of FR-012 extends the path validation of mock-domain/FR-004 and is reported like any other validation failure (mock-domain/FR-013). It is specified here, without reopening `mock-domain` or `admin-api`, and this feature's plan carries the changes to their code.
+- The namespace prefix of FR-016 only selects the namespace and the path: everything else about the request (method, path matching of FR-004, header and query values, templates, delays, the readiness gate while the index loads, and the authentication of `data-plane-auth`) applies to the rest of the path exactly as to a request without the prefix.
 - When `embedded-storage` rebuilds the index at startup, `/_mockserver/readyz` must answer `503` until the rebuild completes; this feature defines readiness for the in-memory repository, whose index starts empty and loaded.
 
 ## Open Questions
@@ -195,7 +210,8 @@ The system must log one structured entry per Data Plane request with its namespa
 - **Mock index:** the in-memory structure the Data Plane resolves requests against; it reflects every acknowledged Admin write.
 - **Resolution:** choosing, for one request, the namespace and the winning active mock, or concluding there is none.
 - **No-match response:** the response sent when no active mock matches a request.
-- **Engine response:** any response the server generates itself rather than a mock: no-match, render failure, invalid namespace, health, readiness and reserved-path errors.
-- **Reserved prefix:** the path prefix `/_mockserver`, used for server endpoints and never resolved as a mock.
+- **Engine response:** any response the server generates itself rather than a mock: no-match, render failure, invalid namespace, namespace conflict, health, readiness and reserved-path errors.
+- **Reserved prefix:** the path prefix `/_mockserver`, used for server endpoints and never resolved as a mock, except the rest of a request under the namespace prefix.
+- **Namespace prefix:** the leading path `/_mockserver/ns/<namespace>` of a Data Plane request, which selects its namespace; the rest of the path is matched as the request path.
 - **Render failure:** a matched mock whose response cannot be rendered for a given request (response-templating/FR-006, response-templating/FR-007, response-templating/FR-009, response-templating/FR-011).
 - **Active mock:** a mock that has not expired (`mock-domain`) and has not been deleted (`admin-api`).
