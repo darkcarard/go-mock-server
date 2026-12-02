@@ -2,9 +2,9 @@
 
 Deferred decisions and follow-ups found while building features. They are not requirements yet: each one becomes an `FR`/`AC` only when it is written into an approved spec. When you draft the spec named under **Raise in**, review these items with the user first. Once an item is specified or dropped, remove it from this file.
 
-## For a `mock-engine` amendment: namespace selection
+## For a `mock-engine` spec-only amendment: stale authentication Non-Goal
 
-1. **Select a namespace without a request header.** The Data Plane picks the namespace only from `X-Mock-Namespace` (mock-engine FR-003). A suite that needs its own namespace must change its client to send that header, which production clients do not, so the mock is not transparent to the code under test. Options that only change the client's base URL: one Data Plane listener per namespace, or a path prefix such as `/ns/<namespace>/...` stripped before matching. Decide which one, how it combines with the header, and how it interacts with the reserved `/_mockserver` prefix and the no-match response. It changes mock-engine FR-003, so specify it as an amendment of `mock-engine`, not as a new feature, once Quipu supports amending a validated feature; a separate feature would leave two specs describing one rule.
+1. **Authentication is no longer deferred.** mock-engine's first Non-Goal still says authentication on mocked endpoints is deferred to a later feature, but `data-plane-auth` delivers it. Reword the Non-Goal to point at `data-plane-auth`, as response-templating amendment A1 did for `template-defaults`. A feature has one open amendment at a time, so open it after mock-engine amendment A1 (namespace prefix) is merged.
 
 ## For the CI pipeline (Phase 2, `deployments/`)
 
