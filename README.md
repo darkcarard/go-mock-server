@@ -142,7 +142,7 @@ Limits apply when a mock is created or updated. A stored mock still loads after 
 
 | Field | Rules |
 |---|---|
-| `namespace` | Optional, `default` when absent. Selected on the Data Plane with the `X-Mock-Namespace` request header. |
+| `namespace` | Optional, `default` when absent. Selected on the Data Plane with the `/_mockserver/ns/<ns>` path prefix or the `X-Mock-Namespace` request header (see [Data Plane](#data-plane)). |
 | `method` | An HTTP method, case-insensitive. |
 | `path` | Starts with `/`. A `{name}` segment is a path parameter; it matches one non-empty segment. Repeated and trailing slashes are normalized. Paths under `/_mockserver` are reserved. |
 | `match.headers`, `match.query` | Exact-value criteria. Header names are case-insensitive; query names and every value are case-sensitive. Only the first value of a repeated header or parameter counts. |
@@ -281,12 +281,18 @@ Every endpoint requires `Authorization: Bearer <key>`, including reads. Request 
 
 ## Data Plane
 
-- **Namespaces.** Send `X-Mock-Namespace: <ns>` to select a namespace; without it, `default` is used.
+- **Namespaces.** A request is resolved in one namespace, chosen in this order:
+  - **Path prefix.** A path that starts with `/_mockserver/ns/<ns>` is resolved in `<ns>`, and only the rest of the path is matched: `GET /_mockserver/ns/suite-42/api/v1/user/123` reaches the mock `GET /api/v1/user/{user_id}` of namespace `suite-42`. Use it when the client under test can change its base URL but not its headers: set the base URL to `http://127.0.0.1:8080/_mockserver/ns/suite-42`. Templates, the no-match body and the access log see the path without the prefix, and the prefix is applied once, so it never reaches the health endpoints.
+  - **Header.** Without the prefix, send `X-Mock-Namespace: <ns>`.
+  - **Default.** With neither, `default` is used.
+
+  A request may carry both the prefix and the header only when they name the same namespace.
 - **Responses the server generates.** These are JSON, with `Cache-Control: no-store`:
   - **No match:** `404 no_mock_matched`, or the status set with `MOCKSERVER_NO_MATCH_STATUS`.
   - **Render failures:** `500 render_failed` or `500 response_too_large`, sent at once, without the mock's delay.
   - **Authentication:** `401 unauthorized` for a protected mock without an accepted credential and without a custom rejection (see [Authentication](#authentication)).
-  - **Invalid namespace header:** `400 invalid_namespace`.
+  - **Invalid namespace:** `400 invalid_namespace`, for an invalid `X-Mock-Namespace` value, or a path prefix whose name is missing or invalid (`/_mockserver/ns`, `/_mockserver/ns/Suite_42/...`).
+  - **Namespace conflict:** `400 namespace_conflict`, when the path prefix and `X-Mock-Namespace` name different namespaces.
 - **Health.**
   - `GET /_mockserver/healthz` answers `200` while the process runs.
   - `GET /_mockserver/readyz` answers `200` once the mocks are loaded and both listeners are up, and `503` while loading or shutting down.

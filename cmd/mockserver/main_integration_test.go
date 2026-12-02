@@ -941,3 +941,34 @@ func TestMockserver_Auth_ProtectsRejectsAndLogsWithoutToken(t *testing.T) {
 		t.Errorf("the log contains the token")
 	}
 }
+
+// covers: AC-057, FR-016
+func TestMockserver_NamespacePrefix_SelectsNamespaceWithoutHeader(t *testing.T) {
+	p, admin, data := both(t)
+	admin.expect(bobIntKey, http.MethodPost, "/admin/v1/mocks",
+		`{"namespace":"suite-a","method":"GET","path":"/items","response":{"status_code":200,"body":{"from":"suite-a"}}}`, 201)
+
+	if status, _, body := data.get("/_mockserver/ns/suite-a/items"); status != http.StatusOK || body != `{"from":"suite-a"}` {
+		t.Fatalf("GET /_mockserver/ns/suite-a/items = %d %s, want the suite-a mock", status, body)
+	}
+
+	status, contentType, body := data.get("/_mockserver/ns/suite-b/items")
+	var noMatch struct {
+		Error struct {
+			Code      string `json:"code"`
+			Path      string `json:"path"`
+			Namespace string `json:"namespace"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(body), &noMatch); err != nil || status != http.StatusNotFound ||
+		contentType != "application/json" || noMatch.Error.Code != "no_mock_matched" ||
+		noMatch.Error.Path != "/items" || noMatch.Error.Namespace != "suite-b" {
+		t.Fatalf("GET /_mockserver/ns/suite-b/items = %d %s %s, want 404 no_mock_matched for /items in suite-b", status, contentType, body)
+	}
+
+	resp, conflict := data.getWith("/_mockserver/ns/suite-a/items", map[string]string{"X-Mock-Namespace": "suite-b"})
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(conflict, `"namespace_conflict"`) {
+		t.Fatalf("prefix suite-a with header suite-b = %d %s, want 400 namespace_conflict", resp.StatusCode, conflict)
+	}
+	p.stop(t)
+}
