@@ -144,7 +144,7 @@ Limits apply when a mock is created or updated. A stored mock still loads after 
 |---|---|
 | `namespace` | Optional, `default` when absent. Selected on the Data Plane with the `/_mockserver/ns/<ns>` path prefix or the `X-Mock-Namespace` request header (see [Data Plane](#data-plane)). |
 | `method` | An HTTP method, case-insensitive. |
-| `path` | Starts with `/`. A `{name}` segment is a path parameter; it matches one non-empty segment. Repeated and trailing slashes are normalized. Paths under `/_mockserver` are reserved. |
+| `path` | Starts with `/`. A `{name}` segment is a path parameter; it matches one non-empty segment. Repeated and trailing slashes are normalized. A `.` or `..` segment is rejected, since most clients resolve it before sending; `...` or `.well-known` are ordinary text. Paths under `/_mockserver` are reserved. |
 | `match.headers`, `match.query` | Exact-value criteria. Header names are case-insensitive; query names and every value are case-sensitive. Only the first value of a repeated header or parameter counts. |
 | `response.status_code` | 200 to 599. |
 | `response.headers` | An ordered list; repeated names are allowed. |

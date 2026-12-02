@@ -243,3 +243,25 @@ func TestFromSnapshot_StoredCredentialsBeyondCurrentMaximum_StillLoad(t *testing
 		t.Fatal("Replace() under a lower limit succeeded")
 	}
 }
+
+// covers: AC-052
+func TestFromSnapshot_DotSegmentStoredBeforeRule_RebuildsAndMatchesButUpdateRejected(t *testing.T) {
+	s := mustNew(t, Definition{Method: "GET", Path: "/a/x/b", StatusCode: 200}, t0).Snapshot()
+	s.Definition.Path = "/a/../b"
+
+	got, err := FromSnapshot(s)
+
+	if err != nil {
+		t.Fatalf("FromSnapshot() error = %v, want the stored mock rebuilt", err)
+	}
+	if got.Path().String() != "/a/../b" {
+		t.Fatalf("path = %q, want /a/../b", got.Path().String())
+	}
+	if _, ok := got.Path().Match([]string{"a", "..", "b"}); !ok {
+		t.Fatal("the rebuilt mock no longer matches the request path /a/../b")
+	}
+	_, err = got.Replace(s.Definition, t0, testLimits)
+	if fields := errorFields(t, err); !slices.Equal(fields, []string{"path"}) {
+		t.Fatalf("Replace keeping the path: fields = %v, want [path]", fields)
+	}
+}
