@@ -125,3 +125,6 @@ ADR-005. The code goes in a new `render.go` next to `response.go`; the tests joi
 - files: [internal/adapters/inbound/httpadmin/mocks_test.go, cmd/mockserver/main_integration_test.go]
 - done_when: Posting a body with two faulty placeholders and an invalid status code returns `400 invalid_mock` listing both placeholders and `status_code`, in the handler test and against the running binary; a valid template is accepted with `201`.
 - verify: TestCreateMock_FaultyTemplate_ReturnsInvalidMock, TestMockserver_FaultyTemplate_
+
+## Amendment A1: Align placeholder syntax and missing values with template defaults
+- motivation: `template-defaults` added a `default` filter, so a placeholder may now carry a default before its type filter, and a missing `query` or `header` value renders that default instead of failing. FR-001 (one filter), FR-007 (always fail on a missing value) and the Non-Goal on default values still described the behavior before it, so this spec contradicted another approved spec. The code already behaves as the edited text says and every existing AC still holds unchanged (AC-001, AC-002 and AC-020 use placeholders without a default), so this is a spec-only amendment with no groups: it is not a fix, because no code changes, and not an erratum, because FR-001 and FR-007 change what they require.

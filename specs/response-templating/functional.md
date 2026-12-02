@@ -26,7 +26,7 @@ Goals:
 ## Non-Goals
 
 - Request-body sources (`body.<path>`), deferred by the brief.
-- Expressions, conditionals, loops, functions or any filter other than the type filters defined here, including default values for missing values.
+- Expressions, conditionals, loops, functions or any filter other than the type filters defined here. Default values for missing values are added by `template-defaults`.
 - An escape for a literal `{{`: in this version every `{{` starts a placeholder.
 - Templating response header names.
 - Templating the status code, the delay or the match criteria.
@@ -44,7 +44,7 @@ Goals:
 ## Functional Requirements
 
 ### FR-001: Placeholder syntax
-The system must recognize a placeholder as `{{`, a source (`path`, `query` or `header`), a `.`, a name, an optional `|` followed by one filter, and `}}`, with optional spaces around the source reference, the `|` and the filter.
+The system must recognize a placeholder as `{{`, a source (`path`, `query` or `header`), a `.`, a name, an optional `|` followed by one type filter, and `}}`, with optional spaces around the source reference, the `|` and the filter. `template-defaults` adds an optional `default` filter before the type filter.
 
 - **AC-001:** Given the body text `id={{path.id}}` or `id={{ path.id }}`, or the JSON body `{"id": "{{path.id|int}}"}`, when the template is validated, then each is accepted with one placeholder on the source `path` and the name `id`.
 - **AC-002:** Given a placeholder with an unknown source (`{{cookie.sid}}`), no name (`{{path.}}`), an unknown filter (`{{path.id | upper}}`), two filters (`{{path.id | int | float}}`), or a `{{` that is never closed, when the template is validated, then it is rejected with an error that names the `body` field and describes the faulty placeholder.
@@ -87,7 +87,7 @@ The system must convert a value for `int` only when it is an optional `-` follow
 - **AC-019:** Given the filter `int` and the value `-0042`, when it is rendered, then the output is the JSON number `-42`.
 
 ### FR-007: Missing values
-The system must fail the rendering when a `query` or `header` placeholder refers to a value that the request does not carry.
+The system must fail the rendering when a `query` or `header` placeholder without a default refers to a value that the request does not carry. A placeholder with a default renders it instead, as `template-defaults` specifies.
 
 - **AC-020:** Given the body `{"q": "{{query.q}}"}` and a request without the query parameter `q`, when it is rendered, then rendering fails with an error that names `query.q` as missing.
 - **AC-021:** Given a request with the query parameter `q` present but empty (`?q=`), when `{{query.q}}` is rendered, then the result is the empty string.
