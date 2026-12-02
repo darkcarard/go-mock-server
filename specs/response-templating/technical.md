@@ -4,7 +4,7 @@ title: Response Templating
 status: draft
 version: 1
 language: go
-functional_hash: "sha256:8e1c0eb2317971b4addaf8b3d242847dcc20b4a5f17591aab1d78fc4c573aff3"
+functional_hash: "sha256:143833dc0a9144d7adfbed49dc93851df9128515a82ed441c8f0be099296d310"
 commands:
   build: go build ./...
   lint: go vet ./...

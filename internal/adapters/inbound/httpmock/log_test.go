@@ -197,3 +197,51 @@ func TestLog_AuthRejected_OutcomeUnauthorizedWithoutCredential(t *testing.T) {
 		}
 	}
 }
+
+// covers: AC-064
+func TestAccessLog_NamespacePrefix_PrefixNamespaceAndRestOfPath(t *testing.T) {
+	h, logs := loggedHarness(t)
+	m := h.add(labelled("suite-a", "GET", "/users/{id}", "user"))
+
+	rec := h.serve("GET", "/_mockserver/ns/suite-a/users/42?token=s3cr3t")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d %s", rec.Code, rec.Body)
+	}
+
+	got := onlyRecord(t, logs)
+	want := map[string]any{
+		"namespace": "suite-a", "method": "GET", "path": "/users/42",
+		"mock_id": string(m.ID()), "status": float64(200), "outcome": outcomeMatched,
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("record[%s] = %v, want %v", k, got[k], v)
+		}
+	}
+	for _, secret := range []string{"s3cr3t", "token"} {
+		if strings.Contains(logs.String(), secret) {
+			t.Errorf("the log contains %q: %s", secret, logs)
+		}
+	}
+}
+
+// covers: FR-016, FR-015
+func TestAccessLog_NamespaceConflict_OutcomeAndStatus(t *testing.T) {
+	h, logs := loggedHarness(t)
+
+	rec := h.serve("GET", "/_mockserver/ns/suite-a/items", nsHeader("suite-b"))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d %s, want 400", rec.Code, rec.Body)
+	}
+
+	got := onlyRecord(t, logs)
+	want := map[string]any{
+		"outcome": outcomeNamespaceConflict, "status": float64(http.StatusBadRequest),
+		"path": "/items", "namespace": "suite-a",
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("record[%s] = %v, want %v", k, got[k], v)
+		}
+	}
+}

@@ -1155,3 +1155,139 @@ func TestHandler_Auth_RejectionRenderFailure_500WithoutDelay(t *testing.T) {
 		t.Fatalf("sleeper calls = %v, want none", calls)
 	}
 }
+
+// covers: FR-016, AC-057
+func TestHandler_NamespacePrefix_SelectsNamespaceWithoutHeader(t *testing.T) {
+	h := newHarness(t, Options{})
+	h.add(labelled("suite-a", "GET", "/items", "a"))
+	h.add(labelled("", "GET", "/items", "default"))
+
+	answeredBy(t, h.serve("GET", "/_mockserver/ns/suite-a/items"), "a")
+	answeredBy(t, h.serve("GET", "/%5Fmockserver/ns/suite-a/items"), "a")
+	isNoMatch(t, h.serve("GET", "/_mockserver/ns/suite-b/items"))
+	answeredBy(t, h.serve("GET", "/items"), "default")
+}
+
+// covers: AC-058
+func TestHandler_NamespacePrefix_TemplatesSeeRestOfPathAndQuery(t *testing.T) {
+	h := newHarness(t, Options{})
+	d := labelled("suite-a", "GET", "/users/{id}", "")
+	d.Body = []byte(`{"id": "{{path.id}}", "q": "{{query.q}}"}`)
+	h.add(d)
+
+	rec := h.serve("GET", "/_mockserver/ns/suite-a/users/42?q=x")
+
+	if rec.Code != http.StatusOK || rec.Body.String() != `{"id": "42", "q": "x"}` {
+		t.Fatalf("response = %d %s, want 200 {\"id\": \"42\", \"q\": \"x\"}", rec.Code, rec.Body)
+	}
+}
+
+// covers: AC-059
+func TestHandler_NamespacePrefixWithoutRest_RootMockAnswers(t *testing.T) {
+	h := newHarness(t, Options{})
+	h.add(labelled("suite-a", "GET", "/", "root"))
+
+	for _, target := range []string{"/_mockserver/ns/suite-a", "/_mockserver/ns/suite-a/"} {
+		answeredBy(t, h.serve("GET", target), "root")
+	}
+}
+
+// covers: AC-060
+func TestHandler_NamespacePrefixInvalidOrMissingName_400InvalidNamespace(t *testing.T) {
+	h := newHarness(t, Options{})
+	h.add(labelled("", "GET", "/items", "default"))
+	h.add(labelled("", "GET", "/", "root"))
+
+	for _, target := range []string{"/_mockserver/ns/Suite_42/items", "/_mockserver/ns/", "/_mockserver/ns"} {
+		rec := h.serve("GET", target)
+
+		if rec.Code != http.StatusBadRequest || errorCode(t, rec) != codeInvalidNamespace {
+			t.Fatalf("GET %s = %d %s, want 400 invalid_namespace", target, rec.Code, rec.Body)
+		}
+		assertEngineHeaders(t, rec.Header())
+	}
+}
+
+// covers: AC-061
+func TestHandler_NamespacePrefixAndHeader_SameAcceptedDifferentConflict(t *testing.T) {
+	h := newHarness(t, Options{})
+	h.add(labelled("suite-a", "GET", "/items", "a"))
+	h.add(labelled("suite-b", "GET", "/items", "b"))
+
+	answeredBy(t, h.serve("GET", "/_mockserver/ns/suite-a/items", nsHeader("suite-a")), "a")
+	answeredBy(t, h.serve("GET", "/_mockserver/ns/suite-a/items", nsHeader("suite-a"), nsHeader("suite-b")), "a")
+
+	tests := []struct {
+		name   string
+		header string
+		code   string
+	}{
+		{"different valid header", "suite-b", codeNamespaceConflict},
+		{"invalid header", "Suite_42", codeInvalidNamespace},
+		{"empty header", "", codeInvalidNamespace},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := h.serve("GET", "/_mockserver/ns/suite-a/items", nsHeader(tt.header))
+
+			if rec.Code != http.StatusBadRequest || errorCode(t, rec) != tt.code {
+				t.Fatalf("X-Mock-Namespace %q = %d %s, want 400 %s", tt.header, rec.Code, rec.Body, tt.code)
+			}
+		})
+	}
+}
+
+// covers: AC-062
+func TestHandler_NamespacePrefixNoMatchAndConflict_BodyAndEngineHeaders(t *testing.T) {
+	h := newHarness(t, Options{})
+
+	rec := h.serve("POST", "/_mockserver/ns/suite-a/orders?x=1")
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+	assertEngineHeaders(t, rec.Header())
+	if got := noMatchBody(t, rec); got.Method != "POST" || got.Path != "/orders" || got.Namespace != "suite-a" {
+		t.Fatalf("no-match body = %+v, want method POST, path /orders, namespace suite-a", got)
+	}
+
+	conflict := h.serve("GET", "/_mockserver/ns/suite-a/orders", nsHeader("suite-b"))
+	if conflict.Code != http.StatusBadRequest || errorCode(t, conflict) != codeNamespaceConflict {
+		t.Fatalf("conflict = %d %s, want 400 namespace_conflict", conflict.Code, conflict.Body)
+	}
+	if strings.Contains(conflict.Body.String(), `"namespace"`) {
+		t.Fatalf("conflict body = %s, want no namespace field (technical spec, Error Handling)", conflict.Body)
+	}
+	assertEngineHeaders(t, conflict.Header())
+}
+
+// covers: AC-063
+func TestHandler_NamespacePrefixThenReservedPath_NoMatchNotServerEndpoint(t *testing.T) {
+	h := newHarness(t, Options{})
+
+	for _, rest := range []string{"/_mockserver/healthz", "/_mockserver/readyz", "/_mockserver/ns/suite-b/items"} {
+		rec := h.serve("GET", "/_mockserver/ns/suite-a"+rest)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("GET /_mockserver/ns/suite-a%s = %d %s, want the 404 no-match response", rest, rec.Code, rec.Body)
+		}
+		if got := noMatchBody(t, rec); got.Path != rest || got.Namespace != "suite-a" {
+			t.Fatalf("no-match body = %+v, want path %s in namespace suite-a", got, rest)
+		}
+	}
+}
+
+// covers: FR-016
+func TestHandler_NamespacePrefixNotLoaded_503WithoutResolving(t *testing.T) {
+	eng := &countingEngine{}
+	handler := NewHandler(eng, Options{Loaded: func() bool { return false }})
+
+	for _, target := range []string{"/_mockserver/ns/suite-a/items", "/_mockserver/ns/Suite_42/items"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest("GET", target, nil))
+		notReady(t, rec)
+	}
+	if n := eng.resolves.Load(); n != 0 {
+		t.Fatalf("Resolve called %d times while loading, want 0", n)
+	}
+}

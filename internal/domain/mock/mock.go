@@ -52,7 +52,7 @@ func New(id ID, owner OwnerID, def Definition, now time.Time, lim Limits) (*Mock
 		errs = append(errs, FieldError{Field: "owner_id", Reason: "is required"})
 	}
 
-	m, defErrs := build(def, now, lim)
+	m, defErrs := build(def, now, lim, true)
 	errs = append(errs, defErrs...)
 	if err := validationError(errs); err != nil {
 		return nil, err
@@ -71,7 +71,7 @@ func New(id ID, owner OwnerID, def Definition, now time.Time, lim Limits) (*Mock
 // Replace is called only on active mocks: a deleted mock must be restored
 // before it can be updated. The result therefore never carries a deletion.
 func (m *Mock) Replace(def Definition, now time.Time, lim Limits) (*Mock, error) {
-	next, errs := build(def, now, lim)
+	next, errs := build(def, now, lim, true)
 	if err := validationError(errs); err != nil {
 		return nil, err
 	}
@@ -96,8 +96,11 @@ func (m *Mock) WithLocked(locked bool) *Mock {
 }
 
 // build validates every field of def, in a fixed order, and returns the mock
-// rules with updatedAt and the expiry computed from now.
-func build(def Definition, now time.Time, lim Limits) (*Mock, []FieldError) {
+// rules with updatedAt and the expiry computed from now. registering applies
+// the rules that hold only when a mock is created or updated, not when a
+// stored one is rebuilt: today, no '.' or '..' path segment (FR-004,
+// ADR-009).
+func build(def Definition, now time.Time, lim Limits, registering bool) (*Mock, []FieldError) {
 	var errs []FieldError
 	addOne := func(ferr *FieldError) {
 		if ferr != nil {
@@ -111,6 +114,9 @@ func build(def Definition, now time.Time, lim Limits) (*Mock, []FieldError) {
 	addOne(ferr)
 	path, pathErr := ParsePath(def.Path)
 	addOne(pathErr)
+	if registering && pathErr == nil && path.hasDotSegment() {
+		addOne(pathError("must not contain '.' or '..' segments"))
+	}
 	criteria, cerrs := ParseCriteria(def.Headers, def.Query, lim)
 	errs = append(errs, cerrs...)
 	// An invalid path has no reliable parameter names, so template
@@ -155,6 +161,18 @@ func build(def Definition, now time.Time, lim Limits) (*Mock, []FieldError) {
 		m.expiresAt = now.Add(time.Duration(ttl) * time.Second)
 	}
 	return m, nil
+}
+
+// hasDotSegment reports whether a static segment of t is "." or "..".
+// ParsePath accepts them as static text; New and Replace reject them
+// (FR-004, ADR-009).
+func (t PathTemplate) hasDotSegment() bool {
+	for _, s := range t.segments {
+		if !s.IsParam() && (s.Static == "." || s.Static == "..") {
+			return true
+		}
+	}
+	return false
 }
 
 // IsActive reports whether the mock is neither deleted nor expired at now.

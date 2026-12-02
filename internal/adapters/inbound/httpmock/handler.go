@@ -102,9 +102,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // response, recording the outcome in entry. The request body is never
 // read.
 func (h *handler) serve(w http.ResponseWriter, r *http.Request, entry *logEntry) {
-	segments, path := requestSegments(r)
+	route := routeRequest(r)
+	segments, path := route.segments, route.display
 	entry.path = path
-	if len(segments) > 0 && mock.IsReservedSegment(segments[0]) {
+	if !route.prefixed && len(segments) > 0 && mock.IsReservedSegment(segments[0]) {
 		entry.outcome = outcomeReserved
 		serveReserved(w, r, segments, h.readiness)
 		return
@@ -118,13 +119,11 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, entry *logEntry)
 		return
 	}
 
-	ns, ferr := requestNamespace(r)
-	if ferr != nil {
-		entry.outcome = outcomeInvalidNamespace
-		writeEngineError(w, http.StatusBadRequest, errorDetail{
-			Code:    codeInvalidNamespace,
-			Message: HeaderNamespace + " " + ferr.Reason,
-		})
+	ns, nerr := selectNamespace(r, route)
+	if nerr != nil {
+		entry.outcome = nerr.outcome
+		entry.namespace = nerr.namespace
+		writeEngineError(w, http.StatusBadRequest, nerr.detail)
 		return
 	}
 
@@ -145,8 +144,66 @@ func (h *handler) serve(w http.ResponseWriter, r *http.Request, entry *logEntry)
 	h.serveMock(r.Context(), w, match, attrs, entry)
 }
 
+// namespacePrefix is the path prefix that selects a namespace (FR-016).
+const namespacePrefix = mock.ReservedPrefix + "/" + namespacePrefixSegment
+
+// outcomeNamespaceConflict is the access log outcome of a request whose
+// namespace prefix and X-Mock-Namespace header disagree (FR-016).
+const outcomeNamespaceConflict = "namespace_conflict"
+
+// namespaceError is a request rejected by namespace selection: its access
+// log outcome, the namespace to log when one is known and valid (empty
+// otherwise), and the body of its 400 response.
+type namespaceError struct {
+	outcome   string
+	namespace mock.Namespace
+	detail    errorDetail
+}
+
+// selectNamespace returns the namespace a request is resolved in (FR-003,
+// FR-016). With the namespace prefix it is the prefix name, which must be
+// valid; an X-Mock-Namespace header, when present, must then be valid and
+// name the same namespace. Without the prefix it is the header's first
+// value, or the default namespace when there is none.
+func selectNamespace(r *http.Request, route requestRoute) (mock.Namespace, *namespaceError) {
+	header, present, herr := requestNamespace(r)
+	if !route.prefixed {
+		if herr != nil {
+			return "", invalidNamespace(HeaderNamespace + " " + herr.Reason)
+		}
+		return header, nil
+	}
+	name := route.prefixName
+	ns, perr := mock.ParseNamespace(&name)
+	if perr != nil {
+		return "", invalidNamespace("namespace in " + namespacePrefix + "/<namespace> " + perr.Reason)
+	}
+	if herr != nil {
+		return "", invalidNamespace(HeaderNamespace + " " + herr.Reason)
+	}
+	if present && header != ns {
+		return "", &namespaceError{
+			outcome:   outcomeNamespaceConflict,
+			namespace: ns,
+			detail: errorDetail{
+				Code: codeNamespaceConflict,
+				Message: HeaderNamespace + " names namespace " + string(header) +
+					" but the path prefix names " + string(ns),
+			},
+		}
+	}
+	return ns, nil
+}
+
+func invalidNamespace(message string) *namespaceError {
+	return &namespaceError{
+		outcome: outcomeInvalidNamespace,
+		detail:  errorDetail{Code: codeInvalidNamespace, Message: message},
+	}
+}
+
 // writeNoMatch answers a request that no active mock matches (FR-008). The
-// path is the display path from requestSegments: normalized, still escaped,
+// path is the display path from routeRequest: normalized, still escaped,
 // without the query string.
 func (h *handler) writeNoMatch(w http.ResponseWriter, method, path string, ns mock.Namespace) {
 	writeEngineError(w, h.noMatch, errorDetail{

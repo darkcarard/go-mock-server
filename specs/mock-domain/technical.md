@@ -4,7 +4,7 @@ title: Mock Domain Model
 status: draft
 version: 1
 language: go
-functional_hash: "sha256:739405166a3a34d4a528b699b5ed8ce513457f192abe5132142f7384df25dd58"
+functional_hash: "sha256:f5bf6271de3403ba88269815686bdc0e18f8e3c2b4d8644fdccdba575a3ad501"
 commands:
   build: go build ./...
   lint: go vet ./...
@@ -48,7 +48,7 @@ Dependency rule: `internal/domain/mock` imports only the standard library: `enco
 | Criteria | `criteria.go` | `Criterion`, `Criteria` (canonical, sorted), `Satisfied(RequestAttributes) bool`, `Excludes(other Criteria) bool`. |
 | Response | `response.go` | `BodyKind`, `Header`, `Response` and their validation; the default JSON content type. |
 | Delay | `delay.go` | `Delay` with `DelayNone`, `DelayFixed` or `DelayRange`, and its validation. |
-| Definition & Mock | `definition.go`, `mock.go` | `Definition` input; `Mock` entity with `New`, `Replace`, `IsActive`, `ExpiresAt`. |
+| Definition & Mock | `definition.go`, `mock.go` | `Definition` input; `Mock` entity with `New`, `Replace`, `IsActive`, `ExpiresAt`. `New` and `Replace` also reject dot segments in the path (ADR-009). |
 | Signature | `signature.go` | `Signature` (a comparable string key) computed from namespace, method, shape and criteria. |
 | Registration rules | `registration.go` | `CheckRegistration(candidate *Mock, existing []*Mock, now time.Time) error`. |
 | Precedence | `precedence.go` | `Select(candidates []*Mock, req Request, now time.Time) (*Mock, Params, bool)`. |
@@ -134,7 +134,7 @@ Contracts with other features:
 | FR-001 | Definition & Mock, ID | `New` sets id, owner, `locked=false` and `createdAt=now`; `Replace` preserves them. |
 | FR-002 | Namespace, Definition & Mock | A nil namespace becomes `default`; an empty string is rejected. |
 | FR-003 | Method | |
-| FR-004 | Path template | |
+| FR-004 | Path template, Definition & Mock | Dot segments are rejected by `New` and `Replace`, not by `ParsePath` (ADR-009). |
 | FR-005 | Criteria | |
 | FR-006 | Signature, Registration rules | |
 | FR-007 | Precedence, Path template, Criteria | |
@@ -151,6 +151,7 @@ Contracts with other features:
 
 ## Error Handling
 
+- **Dot segments:** `New` and `Replace` add one `path` field error, reason `must not contain '.' or '..' segments`, when the path parses but has a segment equal to `.` or `..` (AC-050). A path that fails `ParsePath` reports only that failure, as before.
 - **Validation:** `New` and `Replace` return `*ValidationError{Fields []FieldError}`. Each `FieldError` has a `Field`, which is the JSON field name the user wrote (`namespace`, `method`, `path`, `headers[X-Env]`, `query[page]`, `status_code`, `body`, `response_headers`, `delay_ms`, `min_delay_ms`, `max_delay_ms`, `ttl_seconds`, `criteria`, `owner_id`), and a `Reason`. `ValidationError.Is(ErrInvalidMock)` is true. Fields are reported in a fixed order so error output is stable.
 - **Conflicts:** `CheckRegistration` returns `*ConflictError{Kind error; ConflictingID ID}`.
   - `Kind` is `ErrMockAlreadyExists` (equal signature) or `ErrMockAmbiguous` (FR-008).
@@ -215,6 +216,9 @@ Unit tests are table-driven and live next to the code in `internal/domain/mock`.
 | AC-047 | unit | `internal/domain/mock/registration_test.go` |
 | AC-048 | unit | `internal/domain/mock/registration_test.go` |
 | AC-049 | unit | `internal/domain/mock/mock_test.go` |
+| AC-050 | unit | `internal/domain/mock/mock_test.go` |
+| AC-051 | unit | `internal/domain/mock/mock_test.go` |
+| AC-052 | unit | `internal/domain/mock/snapshot_test.go` |
 
 ## Decisions
 
@@ -262,6 +266,11 @@ Unit tests are table-driven and live next to the code in `internal/domain/mock`.
 - **Context:** FR-004 makes `/users/` and `/users` the same mock path, so requests need the same treatment for matching to be consistent. AC-025 requires that a parameter never match an empty segment.
 - **Decision:** `NormalizeRequestPath` collapses repeated `/` and drops the trailing `/`, then splits into segments. Percent-decoding of each segment is the Data Plane adapter's job (`mock-engine`), done after splitting so an encoded `/` stays inside its segment.
 - **Consequences:** `GET /users/` resolves like `GET /users` and never matches `/users/{id}`. Empty segments cannot reach the matcher.
+
+### ADR-009: Dot segments rejected at registration, not in `ParsePath`
+- **Context:** FR-004 now rejects `.` and `..` segments when a mock is created or updated, but a mock stored before the rule must still load (FR-004 constraint, AC-052). `ParsePath` serves three callers: `build` for `New` and `Replace`, `build` again for `FromSnapshot` (embedded-storage/ADR-003), and the Admin listing `path` filter.
+- **Decision:** `ParsePath` keeps accepting dot segments as static text. `build` takes an unexported flag that `New` and `Replace` set and `FromSnapshot` leaves unset; with it, a path that parsed and has a static segment equal to `.` or `..` adds a `path` field error to the others, so FR-013 still reports every failure at once. A parameter segment is never a dot segment, and a percent-encoded dot (`%2E`) is literal text in a mock path, as mock paths are stored literally (mock-engine/ADR-009).
+- **Consequences:** No exported API changes. A data directory with such a mock still loads and the mock still answers. Updating it requires a new path; locking, unlocking, deleting and restoring it do not rebuild the definition and keep working. The listing `path` filter still accepts `/a/../b`, so such a mock can be found by its path.
 
 ## Risks
 

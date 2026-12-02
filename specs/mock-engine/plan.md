@@ -3,8 +3,8 @@ id: mock-engine
 title: Mock Engine
 status: draft
 version: 1
-functional_hash: "sha256:495ec23ef5275625540eb44f7422f3e63a0e531d3a70b7070538dffdcd392b43"
-technical_hash: "sha256:3cdaee1fe0ed612560ab3bafad0c9b69bcbd4d2a3a7113ae56804c3d6b657854"
+functional_hash: "sha256:2164114fd6b34f7c98e71480120a447e274d452ddd5ea49914e55eb10fc410f2"
+technical_hash: "sha256:877c50b301eedbedf8948b695e68e90511243061e4ffa1cd33e03d3aa7a821aa"
 ---
 
 # Mock Engine: Implementation Plan
@@ -240,3 +240,38 @@ AC-050 checks that readiness is false once the signal is received, through the s
 - files: [cmd/mockserver/load_integration_test.go]
 - done_when: Integration load tests measure resolution latency while 100 Admin writes per second run, delay lateness for 1,000 concurrent 500 ms requests, and release of 10,000 delayed requests whose clients disconnect, logging the distributions and asserting the thresholds when `MOCKSERVER_CI_REFERENCE=1`.
 - verify: go test -race -tags=integration ./cmd/mockserver/ -run 'TestLoad_.*'
+
+## Amendment A1: Select the namespace with a path prefix under /_mockserver/ns
+- motivation: A client whose production code can only change its base URL cannot send `X-Mock-Namespace`, so it could only use the `default` namespace and could not run in parallel with other suites. FR-016 adds the namespace prefix `/_mockserver/ns/<namespace>` and changes FR-003 (namespace selection) and FR-012 (reserved prefix), so it is a change of mock-engine's own behavior: not a fix, since no approved AC described it, and small enough (two groups, one adapter package) not to need a new feature.
+
+## G9: Namespace prefix in the Data Plane handler
+- layer: inbound adapter
+- depends_on: [G8]
+- goal: The Data Plane handler selects the namespace from a `/_mockserver/ns/<namespace>` prefix, resolves the rest of the path, and rejects invalid or conflicting namespaces.
+
+### T9.1: Prefix parsing
+- covers: [FR-016, AC-059, AC-063]
+- files: [internal/adapters/inbound/httpmock/request.go, internal/adapters/inbound/httpmock/request_test.go]
+- done_when: A request-route function returns, from the normalized and decoded segments, whether the path carries the namespace prefix, the prefix name (empty when missing), the remaining decoded segments and the display path built from the escaped remaining segments (`/` when nothing follows); the prefix is recognized once, so `/_mockserver/ns/a/_mockserver/healthz` yields the rest `/_mockserver/healthz`, and paths without the prefix yield the segments and display path of `requestSegments` unchanged.
+- verify: TestRequestRoute_.*
+
+Table-driven tests cover `/_mockserver/ns/suite-a/items`, `/_mockserver/ns/suite-a`, `/_mockserver/ns/suite-a/`, `/_mockserver/ns`, `/_mockserver/ns/`, an escaped prefix (`/%5Fmockserver/ns/...`), an escaped rest segment, and a nested prefix.
+
+### T9.2: Handler routing, namespace conflict and logging
+- covers: [FR-003, FR-012, FR-014, FR-015, FR-016, AC-057, AC-058, AC-059, AC-060, AC-061, AC-062, AC-063, AC-064]
+- files: [internal/adapters/inbound/httpmock/handler.go, internal/adapters/inbound/httpmock/respond.go, internal/adapters/inbound/httpmock/handler_test.go, internal/adapters/inbound/httpmock/log_test.go]
+- done_when: A prefixed request skips reserved routing, passes the loading gate like any mock request, is resolved in the prefix namespace with the rest of the path, answers `400 invalid_namespace` for an invalid or missing prefix name or an invalid header, and `400 namespace_conflict` when a valid header names another namespace; the no-match body and the access log carry the rest of the path and the prefix namespace; requests without the prefix behave exactly as before.
+- verify: TestHandler_.*|TestAccessLog_.*
+
+The existing handler and log tests must keep passing unchanged, which shows FR-003 and FR-012 still hold for requests without the prefix.
+
+## G10: End-to-end check and documentation
+- layer: entrypoint
+- depends_on: [G9]
+- goal: The built binary serves a mock registered through the Admin API under the namespace prefix, and the README documents the prefix.
+
+### T10.1: Binary integration test and README
+- covers: [FR-016, AC-057]
+- files: [cmd/mockserver/main_integration_test.go, README.md]
+- done_when: An integration test registers `GET /items` in namespace `suite-a` through the Admin API and gets its body from `GET /_mockserver/ns/suite-a/items` on the Data Plane without the header, and the no-match response from `GET /_mockserver/ns/suite-b/items`; the README's namespace section documents the prefix, its precedence over the header and the `namespace_conflict` error.
+- verify: go test -race -tags=integration ./cmd/mockserver/ -run 'TestMockserver_NamespacePrefix.*'

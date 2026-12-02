@@ -3,8 +3,8 @@ id: mock-domain
 title: Mock Domain Model
 status: draft
 version: 1
-functional_hash: "sha256:739405166a3a34d4a528b699b5ed8ce513457f192abe5132142f7384df25dd58"
-technical_hash: "sha256:48f04b56b0c1b269b456e9d530f031e090ccaa382286a9f354c09a418c75c246"
+functional_hash: "sha256:f5bf6271de3403ba88269815686bdc0e18f8e3c2b4d8644fdccdba575a3ad501"
+technical_hash: "sha256:510dcb2b704fb10465f748bbbf20a8719fb1240ad8a9638a4346d18a6840828f"
 ---
 
 # Mock Domain Model: Implementation Plan
@@ -139,3 +139,25 @@ Implement `Request` and `Select` as one linear pass under the total order in ADR
 - verify: BenchmarkSelect_50Candidates
 
 Add the benchmark for NFR-002. It does not fail the build.
+
+## Amendment A1: Reject dot segments in mock paths
+- motivation: A mock path such as `/a/../b` was accepted as static text, although most HTTP clients resolve dot segments before sending, so such a mock is unreachable for them and its intent is unclear. FR-004 now rejects `.` and `..` segments when a mock is created or updated, while mocks stored before the rule still load. It changes what FR-004 accepts, so it is not a fix, and it is one rule in one package, so it is not a new feature. The backlog's second item, reporting every path error at once, was dropped: FR-013 already holds per field.
+
+## G6: Dot segments in mock paths
+- layer: domain/rules
+- depends_on: [G5]
+- goal: Creating or updating a mock whose path has a `.` or `..` segment fails with a `path` error, while a stored mock with such a path still rebuilds.
+
+### T6.1: Registration rule for dot segments
+- covers: [FR-004, FR-013, AC-050, AC-051, AC-052]
+- files: [internal/domain/mock/mock.go, internal/domain/mock/snapshot.go, internal/domain/mock/mock_test.go, internal/domain/mock/snapshot_test.go]
+- done_when: `New` and `Replace` reject a path that parses and has a static segment equal to `.` or `..` with one `path` field error reported together with the definition's other failures; `/a/.../b`, `/a/..b/c` and `/.well-known/openid` are accepted; `FromSnapshot` rebuilds a snapshot whose path is `/a/../b`, and `Replace` on the rebuilt mock with the same path fails on `path`.
+- verify: TestNew_.*|TestMock_Replace_.*|TestFromSnapshot_.*
+
+`build` takes an unexported flag set by `New` and `Replace` only (ADR-009); `ParsePath` is unchanged.
+
+### T6.2: README path rule
+- covers: [FR-004]
+- files: [README.md]
+- done_when: The README's `path` field row says that `.` and `..` segments are rejected.
+- verify: TestNew_.*

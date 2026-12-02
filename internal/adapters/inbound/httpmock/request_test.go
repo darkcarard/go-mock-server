@@ -10,7 +10,7 @@ import (
 )
 
 // covers: FR-004
-func TestRequestSegments_Paths_NormalizedAndDecodedPerSegment(t *testing.T) {
+func TestRequestRoute_UnprefixedPaths_NormalizedAndDecodedPerSegment(t *testing.T) {
 	tests := map[string][]string{
 		"/":                nil,
 		"//users/42/":      {"users", "42"},
@@ -25,16 +25,16 @@ func TestRequestSegments_Paths_NormalizedAndDecodedPerSegment(t *testing.T) {
 	}
 	for target, want := range tests {
 		t.Run(target, func(t *testing.T) {
-			got, _ := requestSegments(httptest.NewRequest(http.MethodGet, target, nil))
-			if !slices.Equal(got, want) {
-				t.Fatalf("requestSegments(%s) = %q, want %q", target, got, want)
+			route := routeRequest(httptest.NewRequest(http.MethodGet, target, nil))
+			if route.prefixed || !slices.Equal(route.segments, want) {
+				t.Fatalf("routeRequest(%s) = prefixed %v, segments %q; want unprefixed, %q", target, route.prefixed, route.segments, want)
 			}
 		})
 	}
 }
 
 // covers: FR-008, FR-015
-func TestRequestSegments_DisplayPath_NormalizedStillEscapedWithoutQuery(t *testing.T) {
+func TestRequestRoute_UnprefixedDisplayPath_NormalizedStillEscapedWithoutQuery(t *testing.T) {
 	tests := map[string]string{
 		"/":               "/",
 		"//users/42/":     "/users/42",
@@ -45,9 +45,52 @@ func TestRequestSegments_DisplayPath_NormalizedStillEscapedWithoutQuery(t *testi
 	}
 	for target, want := range tests {
 		t.Run(target, func(t *testing.T) {
-			_, got := requestSegments(httptest.NewRequest(http.MethodGet, target, nil))
+			got := routeRequest(httptest.NewRequest(http.MethodGet, target, nil)).display
 			if got != want {
 				t.Fatalf("display path of %s = %q, want %q", target, got, want)
+			}
+		})
+	}
+}
+
+// covers: FR-016, AC-059, AC-063
+func TestRequestRoute_NamespacePrefix_SplitsNameAndRest(t *testing.T) {
+	tests := []struct {
+		target   string
+		prefixed bool
+		name     string
+		segments []string
+		display  string
+	}{
+		{"/_mockserver/ns/suite-a/items", true, "suite-a", []string{"items"}, "/items"},
+		{"/_mockserver/ns/suite-a/users/42?q=x", true, "suite-a", []string{"users", "42"}, "/users/42"},
+		{"/_mockserver/ns/suite-a", true, "suite-a", nil, "/"},
+		{"/_mockserver/ns/suite-a/", true, "suite-a", nil, "/"},
+		{"//_mockserver//ns/suite-a//items/", true, "suite-a", []string{"items"}, "/items"},
+		{"/_mockserver/ns", true, "", nil, "/"},
+		{"/_mockserver/ns/", true, "", nil, "/"},
+		{"/%5Fmockserver/n%73/suite-a/items", true, "suite-a", []string{"items"}, "/items"},
+		{"/_mockserver/ns/Suite_42/items", true, "Suite_42", []string{"items"}, "/items"},
+		{"/_mockserver/ns/suite-a/files/a%2Fb", true, "suite-a", []string{"files", "a/b"}, "/files/a%2Fb"},
+		{"/_mockserver/ns/suite-a/_mockserver/healthz", true, "suite-a", []string{"_mockserver", "healthz"}, "/_mockserver/healthz"},
+		{"/_mockserver/ns/a/_mockserver/ns/b/x", true, "a", []string{"_mockserver", "ns", "b", "x"}, "/_mockserver/ns/b/x"},
+		{"/_mockserver/healthz", false, "", []string{"_mockserver", "healthz"}, "/_mockserver/healthz"},
+		{"/_mockserver", false, "", []string{"_mockserver"}, "/_mockserver"},
+		{"/_mockserver/nsx/suite-a", false, "", []string{"_mockserver", "nsx", "suite-a"}, "/_mockserver/nsx/suite-a"},
+		{"/api/_mockserver/ns/suite-a", false, "", []string{"api", "_mockserver", "ns", "suite-a"}, "/api/_mockserver/ns/suite-a"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.target, func(t *testing.T) {
+			got := routeRequest(httptest.NewRequest(http.MethodGet, tt.target, nil))
+
+			if got.prefixed != tt.prefixed || got.prefixName != tt.name {
+				t.Fatalf("prefixed, name = %v, %q; want %v, %q", got.prefixed, got.prefixName, tt.prefixed, tt.name)
+			}
+			if len(got.segments) != len(tt.segments) || !slices.Equal(got.segments, tt.segments) {
+				t.Fatalf("segments = %q, want %q", got.segments, tt.segments)
+			}
+			if got.display != tt.display {
+				t.Fatalf("display = %q, want %q", got.display, tt.display)
 			}
 		})
 	}
@@ -75,8 +118,11 @@ func TestRequestNamespace_Header_DefaultFirstOrError(t *testing.T) {
 				r.Header.Add(HeaderNamespace, v)
 			}
 
-			got, ferr := requestNamespace(r)
+			got, present, ferr := requestNamespace(r)
 
+			if present != (len(tt.values) > 0) {
+				t.Fatalf("present = %v with %d header values", present, len(tt.values))
+			}
 			if tt.invalid {
 				if ferr == nil || ferr.Field != "namespace" {
 					t.Fatalf("requestNamespace = %q, %v; want a namespace field error", got, ferr)

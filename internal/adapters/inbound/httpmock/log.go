@@ -26,7 +26,7 @@ const (
 
 // logEntry collects what the handler learns about a request.
 type logEntry struct {
-	path      string // display path, from requestSegments
+	path      string // display path, from routeRequest
 	namespace mock.Namespace
 	mockID    mock.ID
 	outcome   string

@@ -31,6 +31,7 @@ Goals:
 - The routing index, request-time matching performance, delay execution and the default `404` response (feature `mock-engine`).
 - Persistence and the background purge of expired mocks (feature `embedded-storage`).
 - Matching on the request body, and binary response bodies (deferred by the brief).
+- Rejecting or resolving `.` and `..` segments in request paths on the Data Plane (feature `mock-engine`): a request path is matched segment by segment, and a path parameter may capture `.` or `..` like any other text.
 
 ## Users & Scenarios
 
@@ -61,12 +62,16 @@ The system must require exactly one HTTP method among `GET`, `HEAD`, `POST`, `PU
 - **AC-008:** Given a missing method or the method `FETCH`, when the definition is validated, then it is rejected with an error that names the `method` field.
 
 ### FR-004: Path template and normalization
-The system must accept a path that starts with `/` and contains no query string or fragment, where a segment is either static text or a parameter `{name}` that occupies the whole segment, and must normalize it by collapsing repeated `/` and removing a trailing `/` (except for the root path `/`), keeping letter case as given.
+The system must accept a path that starts with `/` and contains no query string or fragment, where a segment is either static text or a parameter `{name}` that occupies the whole segment, and must normalize it by collapsing repeated `/` and removing a trailing `/` (except for the root path `/`), keeping letter case as given. It must reject a path that has a segment equal to `.` or `..` when a mock is created or updated.
 
 - **AC-009:** Given the path `/api/v1/user/{user_id}`, when the definition is validated, then it is accepted with one parameter named `user_id`.
 - **AC-010:** Given the path `//api//users/`, when it is normalized, then the result is `/api/users`.
 - **AC-011:** Given the paths `/Users` and `/users`, when they are normalized, then they remain different paths.
 - **AC-012:** Given a path that does not start with `/`, contains `?` or `#`, has a parameter that does not fill its segment (such as `/user-{id}`), has an invalid parameter name (anything other than a letter or `_` followed by letters, digits or `_`), or repeats a parameter name, when the definition is validated, then it is rejected with an error that names the `path` field.
+
+- **AC-050:** Given the path `/a/../b`, `/a/./b`, `/..` or `/files/../{name}`, when a definition with it is created or updated, then it is rejected with an error that names the `path` field and says that `.` and `..` segments are not allowed.
+- **AC-051:** Given the path `/a/.../b`, `/a/..b/c` or `/.well-known/openid`, when the definition is validated, then it is accepted, because none of its segments is exactly `.` or `..`.
+- **AC-052:** Given a mock with the path `/a/../b` stored before this rule, when the server rebuilds it from storage, then it loads and answers as before, and an update that keeps that path is rejected with an error that names the `path` field.
 
 ### FR-005: Match criteria
 The system must let a mock declare optional header and query criteria, each requiring an exact value for a named header or query parameter, where header names are compared case-insensitively and header values, query names and query values are compared case-sensitively.
@@ -157,6 +162,7 @@ The system must apply an update as a full replacement of the mock's definition, 
 - Server-wide maximums (delay, `ttl_seconds`, template size, number of match criteria and of response headers) are configuration values; this feature validates against them but does not define their defaults.
 - Ownership and locking policy (who may update, delete, lock or unlock a mock) is defined by `admin-auth`; this feature only defines the `owner_id` and `locked` fields.
 - Validating placeholder syntax inside bodies is defined by `response-templating`; this feature only requires a JSON body to be valid JSON.
+- The dot-segment rule of FR-004 applies only when a mock is created or updated. A mock rebuilt from storage is not rejected for it, in the same way that `embedded-storage` does not apply the current limits to stored mocks, so a data directory that loaded before this rule still loads.
 
 ## Open Questions
 

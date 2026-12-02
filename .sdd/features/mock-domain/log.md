@@ -89,3 +89,28 @@
 | 83 | 2026-11-23T17:52:36Z | user:1944688+darkcarard@users.noreply.github.com | implemented | feature.validate | completed (#82) |  | PASSED: integration passed, 0 errors, 0 warnings |
 | 84 | 2026-11-23T17:53:23Z | user:1944688+darkcarard@users.noreply.github.com | validated | feature.merge | info |  | sdd/mock-domain merged into main at 8056c31472 (fast-forward) |
 | 85 | 2026-11-23T17:53:23Z | user:1944688+darkcarard@users.noreply.github.com | validated | worktree.clean | info |  | removed .sdd/worktrees/mock-domain |
+| 86 | 2026-12-02T18:44:59Z | agent:claude-code | validated | amend.open | info | A1 | Reject dot segments in mock paths |
+| 87 | 2026-12-02T18:48:14Z | user:1944688+darkcarard@users.noreply.github.com | validated | spec.approve | started | functional |  |
+| 88 | 2026-12-02T18:48:14Z | user:1944688+darkcarard@users.noreply.github.com | validated | spec.approve | completed (#87) | functional, FR-001, AC-001, AC-002, AC-003, FR-002, AC-004, AC-005, AC-006, FR-003, AC-007, AC-008, FR-004, AC-009, AC-010, AC-011, AC-012, AC-050, AC-051, AC-052, FR-005, AC-013, AC-014, AC-015, AC-016, AC-017, FR-006, AC-018, AC-019, AC-020, AC-021, FR-007, AC-022, AC-023, AC-024, AC-025, AC-026, FR-008, AC-027, AC-028, AC-029, FR-009, AC-030, AC-031, AC-032, AC-033, AC-034, AC-035, FR-010, AC-036, AC-037, AC-038, FR-011, AC-039, AC-040, AC-041, AC-042, AC-043, FR-012, AC-044, AC-045, FR-013, AC-046, FR-014, AC-047, AC-048, AC-049, NFR-001, NFR-002, NFR-003 | functional.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> (amendment A1) |
+| 89 | 2026-12-02T18:49:12Z | user:1944688+darkcarard@users.noreply.github.com | validated | spec.approve | started | technical |  |
+| 90 | 2026-12-02T18:49:12Z | user:1944688+darkcarard@users.noreply.github.com | validated | spec.approve | completed (#89) | technical, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009 | technical.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> (amendment A1) |
+| 91 | 2026-12-02T18:49:55Z | user:1944688+darkcarard@users.noreply.github.com | validated | plan.approve | started | plan |  |
+| 92 | 2026-12-02T18:49:55Z | user:1944688+darkcarard@users.noreply.github.com | validated | plan.approve | completed (#91) | plan | plan.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> (amendment A1) |
+| 93 | 2026-12-02T18:50:26Z | user:1944688+darkcarard@users.noreply.github.com | implementing | change.start | info | A1 | worktree .sdd/worktrees/mock-domain-A1 on branch sdd/mock-domain-A1 |
+| 94 | 2026-12-02T18:50:26Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.start | info | G6 | Dot segments in mock paths |
+| 95 | 2026-12-02T18:50:27Z | agent:claude-code | implementing | task.start | info | T6.1 |  |
+| 96 | 2026-12-02T18:51:20Z | agent:claude-code | implementing | task.verify | started | T6.1 |  |
+| 97 | 2026-12-02T18:51:20Z | agent:claude-code | implementing | task.verify | completed (#96) | T6.1, FR-004, FR-013, AC-050, AC-051, AC-052 | checkpoint e83ccc8b8a |
+| 98 | 2026-12-02T18:51:20Z | agent:claude-code | implementing | task.start | info | T6.2 |  |
+| 99 | 2026-12-02T18:51:25Z | agent:claude-code | implementing | task.verify | started | T6.2 |  |
+| 100 | 2026-12-02T18:51:25Z | agent:claude-code | implementing | task.verify | completed (#99) | T6.2, FR-004 | checkpoint 5b9567d7c0 |
+| 101 | 2026-12-02T18:51:25Z | agent:claude-code | implementing | group.verify | started | G6 |  |
+| 102 | 2026-12-02T18:51:26Z | agent:claude-code | implementing | group.verify | completed (#101) | G6, FR-004, FR-013, AC-050, AC-051, AC-052 | passed |
+| 103 | 2026-12-02T18:51:26Z | agent:claude-code | implementing | group.committed | info | G6, T6.1, T6.2 | af56620fe0 feat(mock-domain): G6 Dot segments in mock paths |
+| 104 | 2026-12-02T18:53:36Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.approved | info | G6 | af56620fe0 approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
+| 105 | 2026-12-02T18:53:36Z | user:1944688+darkcarard@users.noreply.github.com | implementing | review.committed | info | G6 | 272e93daaa .sdd/features/mock-domain/reviews/G6.md |
+| 106 | 2026-12-02T18:53:36Z | user:1944688+darkcarard@users.noreply.github.com | implementing | implement.done | info |  | every group approved |
+| 107 | 2026-12-02T18:53:55Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.validate | started | A1 |  |
+| 108 | 2026-12-02T18:55:02Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.validate | completed (#107) |  | PASSED: integration passed, 0 errors, 0 warnings |
+| 109 | 2026-12-02T18:55:10Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.merge | info |  | sdd/mock-domain-A1 merged into main at 715042a85a (merge commit) |
+| 110 | 2026-12-02T18:55:10Z | user:1944688+darkcarard@users.noreply.github.com | validated | worktree.clean | info |  | removed .sdd/worktrees/mock-domain-A1 |
