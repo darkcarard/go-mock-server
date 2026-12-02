@@ -154,13 +154,13 @@
       }
     },
     "plan": {
-      "hash": "sha256:8d6be1563f51d066b87664c26a2bb4aff31437d794ba3fe9240284667b9cad74",
+      "hash": "sha256:8fcccf099a9000266a3811460c6383ac777a63051db9319290305bc3bceb3f4e",
       "source_hashes": {
-        "functional": "sha256:739405166a3a34d4a528b699b5ed8ce513457f192abe5132142f7384df25dd58",
-        "technical": "sha256:48f04b56b0c1b269b456e9d530f031e090ccaa382286a9f354c09a418c75c246"
+        "functional": "sha256:f5bf6271de3403ba88269815686bdc0e18f8e3c2b4d8644fdccdba575a3ad501",
+        "technical": "sha256:510dcb2b704fb10465f748bbbf20a8719fb1240ad8a9638a4346d18a6840828f"
       },
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
-      "at": "2026-11-23T17:31:12.301985824Z"
+      "at": "2026-12-02T18:49:55.464657496Z"
     },
     "technical": {
       "hash": "sha256:510dcb2b704fb10465f748bbbf20a8719fb1240ad8a9638a4346d18a6840828f",
@@ -329,7 +329,7 @@
       "id": "A1",
       "kind": "amendment",
       "title": "Reject dot segments in mock paths",
-      "phase": "drafting",
+      "phase": "approved",
       "opened_by": "agent claude-code",
       "opened_at": "2026-12-02T18:44:59.711279585Z",
       "base_ids": [
@@ -478,5 +478,5 @@
       "current": {}
     }
   ],
-  "updated_at": "2026-12-02T18:49:12.13417198Z"
+  "updated_at": "2026-12-02T18:49:55.474923313Z"
 }
