@@ -186,21 +186,21 @@
       }
     },
     "plan": {
-      "hash": "sha256:3c89547aa12d0b611e75d6e14b05c55c708825e5d7189631bb76fecb14bdc467",
+      "hash": "sha256:490a5cb1198b404b17d400c3ac224c940a19228aa988d5f4cfa98c3df80ef961",
       "source_hashes": {
         "functional": "sha256:2164114fd6b34f7c98e71480120a447e274d452ddd5ea49914e55eb10fc410f2",
-        "technical": "sha256:92ec4596de026da93d5e89648efc5561641da39ce5b8a4d2fc1e186144651074"
+        "technical": "sha256:877c50b301eedbedf8948b695e68e90511243061e4ffa1cd33e03d3aa7a821aa"
       },
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
       "at": "2026-12-02T18:10:34.951307884Z"
     },
     "technical": {
-      "hash": "sha256:92410119a67811cb093a82ea5777831f2d8c825a6dc0d48c0020c11bd311a450",
+      "hash": "sha256:877c50b301eedbedf8948b695e68e90511243061e4ffa1cd33e03d3aa7a821aa",
       "source_hashes": {
-        "functional": "sha256:0b30bbdd2b1bf0023c7acad530c0598e2824a7a51bebdf97e63f33395a900c7a"
+        "functional": "sha256:2164114fd6b34f7c98e71480120a447e274d452ddd5ea49914e55eb10fc410f2"
       },
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
-      "at": "2026-12-02T18:08:51.323884559Z",
+      "at": "2026-12-02T18:36:18.150511546Z",
       "ids": [
         "ADR-001",
         "ADR-002",
@@ -753,5 +753,5 @@
       }
     }
   ],
-  "updated_at": "2026-12-02T18:36:11.334845673Z"
+  "updated_at": "2026-12-02T18:36:18.174385255Z"
 }
