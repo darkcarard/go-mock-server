@@ -3,8 +3,8 @@ id: response-templating
 title: Response Templating
 status: draft
 version: 1
-functional_hash: "sha256:8e1c0eb2317971b4addaf8b3d242847dcc20b4a5f17591aab1d78fc4c573aff3"
-technical_hash: "sha256:0a0fde12241f082d3381fe2646e61ef9d717fecdd7fdfef186a14d6a54bad1bc"
+functional_hash: "sha256:143833dc0a9144d7adfbed49dc93851df9128515a82ed441c8f0be099296d310"
+technical_hash: "sha256:fc8b65e0e6c878e5a3fe7253a00096bf674b8f78b91dffb14fc83564690d342a"
 ---
 
 # Response Templating: Implementation Plan

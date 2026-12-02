@@ -104,13 +104,13 @@
       }
     },
     "plan": {
-      "hash": "sha256:ee01df902c755dfc85517918ec80cb56014e8ee5c2320e7e58521bc6dc2a5fc6",
+      "hash": "sha256:155d6571fed533657eb1ccc819134f7eee491aa1f206e47a30935e1b3b4865b1",
       "source_hashes": {
-        "functional": "sha256:8e1c0eb2317971b4addaf8b3d242847dcc20b4a5f17591aab1d78fc4c573aff3",
-        "technical": "sha256:0a0fde12241f082d3381fe2646e61ef9d717fecdd7fdfef186a14d6a54bad1bc"
+        "functional": "sha256:143833dc0a9144d7adfbed49dc93851df9128515a82ed441c8f0be099296d310",
+        "technical": "sha256:fc8b65e0e6c878e5a3fe7253a00096bf674b8f78b91dffb14fc83564690d342a"
       },
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
-      "at": "2026-11-26T16:23:12.639367156Z"
+      "at": "2026-12-02T17:44:04.347448641Z"
     },
     "technical": {
       "hash": "sha256:fc8b65e0e6c878e5a3fe7253a00096bf674b8f78b91dffb14fc83564690d342a",
@@ -272,7 +272,7 @@
       "id": "A1",
       "kind": "amendment",
       "title": "Align placeholder syntax and missing values with template defaults",
-      "phase": "drafting",
+      "phase": "merged",
       "opened_by": "agent claude-code",
       "opened_at": "2026-12-02T17:40:41.405362869Z",
       "base_ids": [
@@ -374,8 +374,9 @@
         "G4: T4.1[FR-008,AC-022,FR-002,AC-006,FR-009,AC-025] T4.2[FR-009,AC-024,AC-026,FR-011,AC-029,AC-030]",
         "G5: T5.1[FR-011] T5.2[FR-008,AC-022]"
       ],
+      "spec_only": true,
       "current": {}
     }
   ],
-  "updated_at": "2026-12-02T17:42:51.723712754Z"
+  "updated_at": "2026-12-02T17:44:04.356883783Z"
 }
