@@ -80,78 +80,7 @@
         "NFR-001",
         "NFR-002",
         "NFR-003"
-      ],
-      "texts": {
-        "AC-001": "0e34f861ab03",
-        "AC-002": "f1eed1461a58",
-        "AC-003": "dbed48441669",
-        "AC-004": "5ed8a531cffb",
-        "AC-005": "b89f98173565",
-        "AC-006": "1415ffe8b8c2",
-        "AC-007": "cd217bafdcaa",
-        "AC-008": "5989cf09c441",
-        "AC-009": "9b828bcbe9bf",
-        "AC-010": "4cef1c3b83db",
-        "AC-011": "769e61504585",
-        "AC-012": "36532c69eea8",
-        "AC-013": "cd3938a702b8",
-        "AC-014": "d69100e70614",
-        "AC-015": "8ad26ad8582c",
-        "AC-016": "c8416ffcc8f4",
-        "AC-017": "e33da615a4b6",
-        "AC-018": "993f57964266",
-        "AC-019": "4ef582a44063",
-        "AC-020": "a5680d91488d",
-        "AC-021": "d1aee49ab52e",
-        "AC-022": "7c579aa10dac",
-        "AC-023": "864dac533293",
-        "AC-024": "a84b7ac758e4",
-        "AC-025": "49615687d8d4",
-        "AC-026": "222a7d0862cf",
-        "AC-027": "80402e025f9f",
-        "AC-028": "9f5f0013647a",
-        "AC-029": "53089e0fdfc7",
-        "AC-030": "a7feb3a62f5d",
-        "AC-031": "babca03867da",
-        "AC-032": "03f71099cd2b",
-        "AC-033": "98b5ad58aa9b",
-        "AC-034": "65b2856500e0",
-        "AC-035": "f13cd6754f06",
-        "AC-036": "357883bfaa69",
-        "AC-037": "5245469d0c37",
-        "AC-038": "bce71cd25864",
-        "AC-039": "69812d760cc5",
-        "AC-040": "2348720397d1",
-        "AC-041": "05f7e8924359",
-        "AC-042": "290f32672715",
-        "AC-043": "83ca71b0ce78",
-        "AC-044": "ac0dc064722f",
-        "AC-045": "9a2c4776e2ea",
-        "AC-046": "cbdcb26f1213",
-        "AC-047": "dba07455e62c",
-        "AC-048": "be69dde4d010",
-        "AC-049": "8f7cc42c4ff4",
-        "AC-050": "fdde0c6a4e37",
-        "AC-051": "50faead71369",
-        "AC-052": "1f928f6e4058",
-        "FR-001": "40189823b32d",
-        "FR-002": "4b9f78cb015e",
-        "FR-003": "430eaa91352a",
-        "FR-004": "35c094a7a6d0",
-        "FR-005": "799606596a1d",
-        "FR-006": "500a85f73c88",
-        "FR-007": "fd84120da674",
-        "FR-008": "0e87b60951b8",
-        "FR-009": "374e8b2d1191",
-        "FR-010": "014d35e3bf8d",
-        "FR-011": "462026507af9",
-        "FR-012": "f1bab1d5f49b",
-        "FR-013": "260fe4fa0cae",
-        "FR-014": "05490045b006",
-        "NFR-001": "03c6dd036327",
-        "NFR-002": "33862ad826a1",
-        "NFR-003": "bcd58872becc"
-      }
+      ]
     },
     "plan": {
       "hash": "sha256:8fcccf099a9000266a3811460c6383ac777a63051db9319290305bc3bceb3f4e",
@@ -329,7 +258,7 @@
       "id": "A1",
       "kind": "amendment",
       "title": "Reject dot segments in mock paths",
-      "phase": "approved",
+      "phase": "validated",
       "opened_by": "agent claude-code",
       "opened_at": "2026-12-02T18:44:59.711279585Z",
       "base_ids": [
@@ -475,8 +404,36 @@
         "G4: T4.1[FR-006,AC-020] T4.2[FR-001,AC-001,AC-002,AC-003,FR-002,AC-004,FR-011,AC-039,AC-040,AC-041,AC-042,FR-013,AC-046,FR-014,AC-049] T4.3[NFR-001]",
         "G5: T5.1[FR-006,AC-018,AC-019,AC-021,FR-008,AC-027,AC-028,AC-029,FR-014,AC-047,AC-048] T5.2[FR-007,AC-022,AC-023,AC-024,AC-025,AC-026,FR-011,AC-043,NFR-003] T5.3[NFR-002]"
       ],
-      "current": {}
+      "groups": [
+        {
+          "id": "G6",
+          "status": "approved",
+          "base_sha": "2051a6cb31c30f95ff1cada34a34ab3489dc8855",
+          "commit_sha": "af56620fe0c592b29da082f7e5151813db9db029",
+          "tasks": [
+            {
+              "id": "T6.1",
+              "status": "done",
+              "checkpoint_sha": "e83ccc8b8ad281298e4edd875c24aab1e954c011",
+              "summary": "New and Replace reject '.'/'..' path segments via build's registering flag; FromSnapshot still rebuilds them; tests for AC-050..052"
+            },
+            {
+              "id": "T6.2",
+              "status": "done",
+              "checkpoint_sha": "5b9567d7c0a50899920c7c3df1860aa322de98e4",
+              "summary": "README path row documents that '.' and '..' segments are rejected"
+            }
+          ],
+          "verification": "build:      passed  [go build ./..., 328ms]\nlint:       passed  [go vet ./..., 84ms]\ntest:       passed  [go test -race ./..., 90ms]\n"
+        }
+      ],
+      "current": {},
+      "run_id": "20261202-185026-5606",
+      "worktree": ".sdd/worktrees/mock-domain-A1",
+      "branch": "sdd/mock-domain-A1",
+      "checkpoint_sha": "272e93daaac0bdd7e11c4e3f86f92025eb80c8ea",
+      "validated_sha": "272e93daaac0bdd7e11c4e3f86f92025eb80c8ea"
     }
   ],
-  "updated_at": "2026-12-02T18:49:55.474923313Z"
+  "updated_at": "2026-12-02T18:55:02.372848428Z"
 }

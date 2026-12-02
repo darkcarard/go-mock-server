@@ -96,3 +96,19 @@
 | 90 | 2026-12-02T18:49:12Z | user:1944688+darkcarard@users.noreply.github.com | validated | spec.approve | completed (#89) | technical, ADR-001, ADR-002, ADR-003, ADR-004, ADR-005, ADR-006, ADR-007, ADR-008, ADR-009 | technical.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> (amendment A1) |
 | 91 | 2026-12-02T18:49:55Z | user:1944688+darkcarard@users.noreply.github.com | validated | plan.approve | started | plan |  |
 | 92 | 2026-12-02T18:49:55Z | user:1944688+darkcarard@users.noreply.github.com | validated | plan.approve | completed (#91) | plan | plan.md approved by darkcarard <1944688+darkcarard@users.noreply.github.com> (amendment A1) |
+| 93 | 2026-12-02T18:50:26Z | user:1944688+darkcarard@users.noreply.github.com | implementing | change.start | info | A1 | worktree .sdd/worktrees/mock-domain-A1 on branch sdd/mock-domain-A1 |
+| 94 | 2026-12-02T18:50:26Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.start | info | G6 | Dot segments in mock paths |
+| 95 | 2026-12-02T18:50:27Z | agent:claude-code | implementing | task.start | info | T6.1 |  |
+| 96 | 2026-12-02T18:51:20Z | agent:claude-code | implementing | task.verify | started | T6.1 |  |
+| 97 | 2026-12-02T18:51:20Z | agent:claude-code | implementing | task.verify | completed (#96) | T6.1, FR-004, FR-013, AC-050, AC-051, AC-052 | checkpoint e83ccc8b8a |
+| 98 | 2026-12-02T18:51:20Z | agent:claude-code | implementing | task.start | info | T6.2 |  |
+| 99 | 2026-12-02T18:51:25Z | agent:claude-code | implementing | task.verify | started | T6.2 |  |
+| 100 | 2026-12-02T18:51:25Z | agent:claude-code | implementing | task.verify | completed (#99) | T6.2, FR-004 | checkpoint 5b9567d7c0 |
+| 101 | 2026-12-02T18:51:25Z | agent:claude-code | implementing | group.verify | started | G6 |  |
+| 102 | 2026-12-02T18:51:26Z | agent:claude-code | implementing | group.verify | completed (#101) | G6, FR-004, FR-013, AC-050, AC-051, AC-052 | passed |
+| 103 | 2026-12-02T18:51:26Z | agent:claude-code | implementing | group.committed | info | G6, T6.1, T6.2 | af56620fe0 feat(mock-domain): G6 Dot segments in mock paths |
+| 104 | 2026-12-02T18:53:36Z | user:1944688+darkcarard@users.noreply.github.com | implementing | group.approved | info | G6 | af56620fe0 approved by darkcarard <1944688+darkcarard@users.noreply.github.com> |
+| 105 | 2026-12-02T18:53:36Z | user:1944688+darkcarard@users.noreply.github.com | implementing | review.committed | info | G6 | 272e93daaa .sdd/features/mock-domain/reviews/G6.md |
+| 106 | 2026-12-02T18:53:36Z | user:1944688+darkcarard@users.noreply.github.com | implementing | implement.done | info |  | every group approved |
+| 107 | 2026-12-02T18:53:55Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.validate | started | A1 |  |
+| 108 | 2026-12-02T18:55:02Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.validate | completed (#107) |  | PASSED: integration passed, 0 errors, 0 warnings |
