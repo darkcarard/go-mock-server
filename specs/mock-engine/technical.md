@@ -276,7 +276,7 @@ The request body is never read.
 | FR-003 | `httpmock.Handler` | Reuses `mock.ParseNamespace`; the namespace prefix takes precedence (FR-016). |
 | FR-004 | `httpmock.Handler`, Routing index | Decoding after splitting (mock-domain/ADR-008). |
 | FR-005 | `engine.Service`, Routing index | `mock.Select` filters expired mocks; deleted mocks are not indexed. |
-| FR-006 | `httpmock.Handler` | Backlog items 1 and 4 for `mock-engine`. |
+| FR-006 | `httpmock.Handler` | Lower-cased header names and verbatim values (the `RequestAttributes` contract); the first value of a repeated header or query parameter is tested against the real adapter (response-templating/AC-004, mock-domain/AC-016). |
 | FR-007 | `httpmock.Handler`, `engine.Service` | `Content-Type` from `Rendered.Headers`; static bodies without copying. |
 | FR-008 | `httpmock.Handler`, Config additions | |
 | FR-009 | `httpmock.Handler`, `engine.Service` | Render before delay. |

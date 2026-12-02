@@ -31,7 +31,7 @@ Goals:
 
 ## Non-Goals
 
-- Authentication on mocked endpoints (brief §3.2, "optional, configurable"); deferred to a later feature and recorded in `docs/BACKLOG.md`.
+- Authentication on mocked endpoints (brief §3.2, "optional, configurable"); delivered by `data-plane-auth`, which depends on this feature.
 - Persistence, rebuilding the index from storage at startup, and the background purge (feature `embedded-storage`); this feature serves the volatile in-memory repository of `admin-api`.
 - Matching on the request body, and request-body template sources (deferred by the brief).
 - Answering `HEAD` with a `GET` mock, automatic `OPTIONS` or CORS handling: a request matches only mocks of its own method.
