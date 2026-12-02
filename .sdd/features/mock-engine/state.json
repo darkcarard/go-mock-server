@@ -186,13 +186,13 @@
       }
     },
     "plan": {
-      "hash": "sha256:12c42617e7d077f3f836a900400a546a56f01fbaf522306ecb5f2875c06abe7f",
+      "hash": "sha256:6839ce73e5540f6aab4f9b91bfc236b91ef9676b94ffd4213ad242d1946b9154",
       "source_hashes": {
-        "functional": "sha256:495ec23ef5275625540eb44f7422f3e63a0e531d3a70b7070538dffdcd392b43",
-        "technical": "sha256:3cdaee1fe0ed612560ab3bafad0c9b69bcbd4d2a3a7113ae56804c3d6b657854"
+        "functional": "sha256:0b30bbdd2b1bf0023c7acad530c0598e2824a7a51bebdf97e63f33395a900c7a",
+        "technical": "sha256:92410119a67811cb093a82ea5777831f2d8c825a6dc0d48c0020c11bd311a450"
       },
       "by": "darkcarard <1944688+darkcarard@users.noreply.github.com>",
-      "at": "2026-11-27T16:46:04.648164056Z"
+      "at": "2026-12-02T18:10:34.951307884Z"
     },
     "technical": {
       "hash": "sha256:92410119a67811cb093a82ea5777831f2d8c825a6dc0d48c0020c11bd311a450",
@@ -484,7 +484,7 @@
       "id": "A1",
       "kind": "amendment",
       "title": "Select the namespace with a path prefix under /_mockserver/ns",
-      "phase": "drafting",
+      "phase": "approved",
       "opened_by": "agent claude-code",
       "opened_at": "2026-12-02T18:04:48.859357309Z",
       "base_ids": [
@@ -656,5 +656,5 @@
       "current": {}
     }
   ],
-  "updated_at": "2026-12-02T18:08:51.340310264Z"
+  "updated_at": "2026-12-02T18:10:34.966634144Z"
 }
