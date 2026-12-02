@@ -112,3 +112,5 @@
 | 106 | 2026-12-02T18:53:36Z | user:1944688+darkcarard@users.noreply.github.com | implementing | implement.done | info |  | every group approved |
 | 107 | 2026-12-02T18:53:55Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.validate | started | A1 |  |
 | 108 | 2026-12-02T18:55:02Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.validate | completed (#107) |  | PASSED: integration passed, 0 errors, 0 warnings |
+| 109 | 2026-12-02T18:55:10Z | user:1944688+darkcarard@users.noreply.github.com | validated | change.merge | info |  | sdd/mock-domain-A1 merged into main at 715042a85a (merge commit) |
+| 110 | 2026-12-02T18:55:10Z | user:1944688+darkcarard@users.noreply.github.com | validated | worktree.clean | info |  | removed .sdd/worktrees/mock-domain-A1 |

@@ -238,6 +238,27 @@
         }
       ],
       "verification": "build:      passed  [go build ./..., 30ms]\nlint:       passed  [go vet ./..., 45ms]\ntest:       passed  [go test -race ./..., 1.233s]\n"
+    },
+    {
+      "id": "G6",
+      "status": "approved",
+      "base_sha": "2051a6cb31c30f95ff1cada34a34ab3489dc8855",
+      "commit_sha": "af56620fe0c592b29da082f7e5151813db9db029",
+      "tasks": [
+        {
+          "id": "T6.1",
+          "status": "done",
+          "checkpoint_sha": "e83ccc8b8ad281298e4edd875c24aab1e954c011",
+          "summary": "New and Replace reject '.'/'..' path segments via build's registering flag; FromSnapshot still rebuilds them; tests for AC-050..052"
+        },
+        {
+          "id": "T6.2",
+          "status": "done",
+          "checkpoint_sha": "5b9567d7c0a50899920c7c3df1860aa322de98e4",
+          "summary": "README path row documents that '.' and '..' segments are rejected"
+        }
+      ],
+      "verification": "build:      passed  [go build ./..., 328ms]\nlint:       passed  [go vet ./..., 84ms]\ntest:       passed  [go test -race ./..., 90ms]\n"
     }
   ],
   "current": {},
@@ -258,7 +279,7 @@
       "id": "A1",
       "kind": "amendment",
       "title": "Reject dot segments in mock paths",
-      "phase": "validated",
+      "phase": "merged",
       "opened_by": "agent claude-code",
       "opened_at": "2026-12-02T18:44:59.711279585Z",
       "base_ids": [
@@ -432,8 +453,14 @@
       "worktree": ".sdd/worktrees/mock-domain-A1",
       "branch": "sdd/mock-domain-A1",
       "checkpoint_sha": "272e93daaac0bdd7e11c4e3f86f92025eb80c8ea",
-      "validated_sha": "272e93daaac0bdd7e11c4e3f86f92025eb80c8ea"
+      "validated_sha": "272e93daaac0bdd7e11c4e3f86f92025eb80c8ea",
+      "merged": {
+        "into": "main",
+        "sha": "715042a85a01d1854a0c41cdfb1ba7235cea3f11",
+        "by": "user:1944688+darkcarard@users.noreply.github.com",
+        "at": "2026-12-02T13:55:10.027694547-05:00"
+      }
     }
   ],
-  "updated_at": "2026-12-02T18:55:02.372848428Z"
+  "updated_at": "2026-12-02T18:55:10.065202497Z"
 }
