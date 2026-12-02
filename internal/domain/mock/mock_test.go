@@ -3,6 +3,8 @@ package mock
 import (
 	"errors"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -540,5 +542,62 @@ func TestNew_AuthRejectionUnknownPathParameter_RejectedOnAuth(t *testing.T) {
 	_, err := New(testID, testOwner, def, t0, authLimits)
 	if got := errorFields(t, err); !reflect.DeepEqual(got, []string{"auth"}) {
 		t.Fatalf("error fields = %v, want [auth]", got)
+	}
+}
+
+// covers: AC-050, FR-013
+func TestNew_DotSegmentInPath_RejectedOnPathWithOtherFailures(t *testing.T) {
+	for _, path := range []string{"/a/../b", "/a/./b", "/..", "/files/../{name}"} {
+		t.Run(path, func(t *testing.T) {
+			def := Definition{Method: "GET", Path: path, StatusCode: 999}
+
+			_, err := New(testID, testOwner, def, t0, testLimits)
+
+			var ve *ValidationError
+			if !errors.As(err, &ve) {
+				t.Fatalf("New(%s) error = %v, want a *ValidationError", path, err)
+			}
+			if got := fieldsOf(ve.Fields); !slices.Equal(got, []string{"path", "status_code"}) {
+				t.Fatalf("fields = %v, want [path status_code]", got)
+			}
+			if !strings.Contains(ve.Fields[0].Reason, "'.' or '..'") {
+				t.Fatalf("path reason = %q, want it to name '.' and '..' segments", ve.Fields[0].Reason)
+			}
+		})
+	}
+}
+
+// covers: AC-050
+func TestMock_Replace_DotSegmentInPath_RejectedOnPath(t *testing.T) {
+	m := mustNew(t, Definition{Method: "GET", Path: "/a/b", StatusCode: 200}, t0)
+
+	_, err := m.Replace(Definition{Method: "GET", Path: "/a/../b", StatusCode: 200}, t0, testLimits)
+
+	if got := errorFields(t, err); !slices.Equal(got, []string{"path"}) {
+		t.Fatalf("fields = %v, want [path]", got)
+	}
+}
+
+// covers: AC-051
+func TestNew_DotsInsideSegment_Accepted(t *testing.T) {
+	for _, path := range []string{"/a/.../b", "/a/..b/c", "/.well-known/openid"} {
+		t.Run(path, func(t *testing.T) {
+			m := mustNew(t, Definition{Method: "GET", Path: path, StatusCode: 200}, t0)
+
+			if got := m.Path().String(); got != path {
+				t.Fatalf("path = %q, want %q", got, path)
+			}
+		})
+	}
+}
+
+// covers: FR-004
+func TestNew_UnparsablePathWithDots_OnlyParseFailureReported(t *testing.T) {
+	_, err := New(testID, testOwner, Definition{Method: "GET", Path: "a/../b", StatusCode: 200}, t0, testLimits)
+
+	var ve *ValidationError
+	if !errors.As(err, &ve) || len(ve.Fields) != 1 || ve.Fields[0].Field != "path" ||
+		strings.Contains(ve.Fields[0].Reason, "'.' or '..'") {
+		t.Fatalf("error = %v, want only the must-start-with-'/' path failure", err)
 	}
 }

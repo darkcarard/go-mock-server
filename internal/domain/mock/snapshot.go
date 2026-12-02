@@ -88,14 +88,16 @@ func (m *Mock) Snapshot() Snapshot {
 // FromSnapshot rebuilds a mock from a snapshot. It revalidates the
 // definition with the same parsers as New, against no maximums, so a mock
 // accepted under earlier limits still loads (embedded-storage ADR-003); the
-// current limits apply only when the mock is updated. It fails with a
+// current limits apply only when the mock is updated. Likewise a path with a
+// '.' or '..' segment, stored before New rejected it, still loads (FR-004,
+// ADR-009). It fails with a
 // *ValidationError when the definition is not valid, and with an error
 // matching ErrInvalidSnapshot when the server-side state is inconsistent.
 func FromSnapshot(s Snapshot) (*Mock, error) {
 	if err := checkSnapshotState(s); err != nil {
 		return nil, err
 	}
-	m, errs := build(s.Definition, s.UpdatedAt, unlimitedLimits())
+	m, errs := build(s.Definition, s.UpdatedAt, unlimitedLimits(), false)
 	if err := validationError(errs); err != nil {
 		return nil, err
 	}
